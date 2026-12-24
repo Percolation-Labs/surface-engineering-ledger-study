@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"33b95095401fe87bcc05b40e7d5d7d79","expected_board":"a0a7132f5531a4a7b07ba67e4e31858b35d4e457","observed_at":1798118372,"request":{"args":["claim","ledger","contracts-v2","agy"],"attached":[]}}
+{"format":0,"event_kind":"resource.acquired","operation_id":"3ccd144eaac6adea27df038a8985a85b","expected_board":"153928d25f7bd145e88fb1908f34d7aad28317af","observed_at":1798118372,"request":{"args":["acquire","ledger","contracts-v2","agy","33b95095401fe87bcc05b40e7d5d7d79","contract","contracts"],"attached":[]}}
