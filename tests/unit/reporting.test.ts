@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { asAccountId, asIdempotencyKey } from "../../src/contracts/types.js";
 import { DefaultReportingService } from "../../src/reporting/reporting-service.js";
+import { computeTrialBalance } from "../../src/reporting/trial-balance.js";
 import { MemoryLedgerStore } from "../../src/storage/memory-ledger-store.js";
 
 describe("DefaultReportingService", () => {
@@ -32,5 +33,20 @@ describe("DefaultReportingService", () => {
       assert.equal(stmt.value.availableBalanceCents, 3000);
       assert.equal(stmt.value.entryCount, 1);
     }
+  });
+
+  it("REPORT-3: trial balance sums to zero across funded accounts", async () => {
+    const store = new MemoryLedgerStore();
+    const t = asAccountId("treasury");
+    const c = asAccountId("cust_tb");
+    await store.createAccount({ id: t, name: "Treasury", currency: "USD", allowNegative: true });
+    await store.createAccount({ id: c, name: "Customer", currency: "USD", allowNegative: false });
+    await store.postTransfer({
+      idempotencyKey: asIdempotencyKey("tb-seed-1"),
+      fromAccount: t, toAccount: c, amountCents: 7500, currency: "USD", memo: "seed",
+    });
+    const tb = await computeTrialBalance(store, [t, c]);
+    assert.equal(tb.balanced, true);
+    assert.equal(tb.netSumCents, 0);
   });
 });

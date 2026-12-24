@@ -46,6 +46,7 @@
     ],
     "reporting": [
       "src/reporting/reporting-service.ts",
+      "src/reporting/trial-balance.ts",
       "tests/unit/reporting.test.ts"
     ],
     "api": [
