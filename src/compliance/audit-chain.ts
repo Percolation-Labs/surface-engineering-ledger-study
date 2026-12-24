@@ -49,7 +49,8 @@ export class DefaultComplianceService implements ComplianceService {
   async recordAudit(input: AuditInput): Promise<AuditRecord> {
     const payloadHash = sha256(JSON.stringify(input.payload));
     if (!this.pg) {
-      const prevHash = this.memChain.length > 0 ? this.memChain[this.memChain.length - 1].entryHash : GENESIS_HASH;
+      const lastMem = this.memChain[this.memChain.length - 1];
+      const prevHash = lastMem ? lastMem.entryHash : GENESIS_HASH;
       const entryHash = computeEntryHash(prevHash, input.actor, input.action, input.subjectId, payloadHash);
       const rec: AuditRecord = {
         seq: this.memChain.length + 1,
