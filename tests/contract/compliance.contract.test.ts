@@ -50,6 +50,16 @@ describe("compliance & audit-chain contract (COMP-1, AUDIT-1)", () => {
       const verified = await compliance.verifyAuditChain();
       assert.equal(verified.valid, true);
       assert.equal(verified.checkedEntries, 2);
+
+      // AUDIT-2: prove fail-closed tamper detection on mutated payload hash & deleted row
+      await pg.query("UPDATE audit_chain SET payload_hash = 'tampered' WHERE seq = 2");
+      const tampered = await compliance.verifyAuditChain();
+      assert.equal(tampered.valid, false);
+
+      await pg.query("DELETE FROM audit_chain WHERE seq = 1");
+      const gapped = await compliance.verifyAuditChain();
+      assert.equal(gapped.valid, false);
+      assert.match(gapped.failureReason ?? "", /AUDIT-2 sequence gap/);
     } finally {
       await pg.close();
     }

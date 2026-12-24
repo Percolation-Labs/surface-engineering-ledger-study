@@ -111,7 +111,15 @@ export class DefaultComplianceService implements ComplianceService {
   async verifyAuditChain(): Promise<ChainVerification> {
     const entries = await this.listAudit();
     let expectedPrev = GENESIS_HASH;
+    let expectedSeq = 1;
     for (const e of entries) {
+      if (e.seq !== expectedSeq) {
+        return {
+          valid: false,
+          checkedEntries: entries.length,
+          failureReason: `AUDIT-2 sequence gap: expected seq ${expectedSeq}, got ${e.seq}`,
+        };
+      }
       if (e.prevHash !== expectedPrev) {
         return { valid: false, checkedEntries: entries.length, failureReason: `prev_hash mismatch at seq ${e.seq}` };
       }
@@ -120,6 +128,7 @@ export class DefaultComplianceService implements ComplianceService {
         return { valid: false, checkedEntries: entries.length, failureReason: `entry_hash mismatch at seq ${e.seq}` };
       }
       expectedPrev = e.entryHash;
+      expectedSeq += 1;
     }
     return { valid: true, checkedEntries: entries.length };
   }
