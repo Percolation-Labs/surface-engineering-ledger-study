@@ -35,7 +35,7 @@ describe("DefaultReportingService", () => {
     }
   });
 
-  it("REPORT-3: trial balance sums to zero across funded accounts", async () => {
+  it("REPORT-4: trial balance sums to zero and fails closed on missing accounts", async () => {
     const store = new MemoryLedgerStore();
     const t = asAccountId("treasury");
     const c = asAccountId("cust_tb");
@@ -46,7 +46,13 @@ describe("DefaultReportingService", () => {
       fromAccount: t, toAccount: c, amountCents: 7500, currency: "USD", memo: "seed",
     });
     const tb = await computeTrialBalance(store, [t, c]);
-    assert.equal(tb.balanced, true);
-    assert.equal(tb.netSumCents, 0);
+    assert.equal(tb.ok, true);
+    if (tb.ok) {
+      assert.equal(tb.value.balanced, true);
+      assert.equal(tb.value.netSumCents, 0);
+    }
+    const missing = await computeTrialBalance(store, [t, asAccountId("ghost_acct")]);
+    assert.equal(missing.ok, false);
+    if (!missing.ok) assert.equal(missing.error.kind, "account_not_found");
   });
 });

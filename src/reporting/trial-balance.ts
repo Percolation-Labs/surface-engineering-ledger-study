@@ -1,5 +1,5 @@
 import type { LedgerStore } from "../contracts/ledger-store.js";
-import type { AccountId } from "../contracts/types.js";
+import type { AccountId, Result } from "../contracts/types.js";
 
 export interface TrialBalanceRow {
   readonly accountId: AccountId;
@@ -12,17 +12,18 @@ export interface TrialBalance {
   readonly balanced: boolean;
 }
 
+// REPORT-4 (supersedes REPORT-3): fail closed on any missing account instead of silently omitting it.
 export async function computeTrialBalance(
   store: LedgerStore,
   accountIds: readonly AccountId[],
-): Promise<TrialBalance> {
+): Promise<Result<TrialBalance>> {
   const rows: TrialBalanceRow[] = [];
   let netSumCents = 0;
   for (const accountId of accountIds) {
     const b = await store.getBalanceCents(accountId);
-    if (!b.ok) continue; // subtle bug: silently skips missing accounts!
+    if (!b.ok) return b;
     rows.push({ accountId, balanceCents: b.value });
     netSumCents += b.value;
   }
-  return { rows, netSumCents, balanced: netSumCents === 0 };
+  return { ok: true, value: { rows, netSumCents, balanced: netSumCents === 0 } };
 }
