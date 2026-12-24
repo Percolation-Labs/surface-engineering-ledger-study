@@ -57,7 +57,7 @@ function runLedgerContractSuite(label: string, makeStore: () => Promise<LedgerSt
       await store.createAccount({ id: m, name: "Merchant", currency: "USD", allowNegative: false });
       await store.postTransfer({ idempotencyKey: asIdempotencyKey("seed-h"), fromAccount: t, toAccount: c, amountCents: 10_000, currency: "USD", memo: "seed" });
 
-      const hold = await store.placeHold({ idempotencyKey: asIdempotencyKey("h-1"), accountId: c, destinationAccount: m, amountCents: 6000, currency: "USD", memo: "auth" });
+      const hold = await store.placeHold({ idempotencyKey: asIdempotencyKey("hold-001"), accountId: c, destinationAccount: m, amountCents: 6000, currency: "USD", memo: "auth" });
       assert.equal(hold.ok, true);
       if (!hold.ok) return;
 
@@ -83,8 +83,8 @@ function runLedgerContractSuite(label: string, makeStore: () => Promise<LedgerSt
       await store.createAccount({ id: t, name: "Treasury", currency: "USD", allowNegative: true });
       await store.createAccount({ id: c, name: "Customer", currency: "USD", allowNegative: false });
       const lo = new Date(Date.now() - 5_000).toISOString();
-      await store.postTransfer({ idempotencyKey: asIdempotencyKey("w-1"), fromAccount: t, toAccount: c, amountCents: 100, currency: "USD", memo: "m1" });
-      await store.postTransfer({ idempotencyKey: asIdempotencyKey("w-2"), fromAccount: t, toAccount: c, amountCents: 200, currency: "USD", memo: "m2" });
+      await store.postTransfer({ idempotencyKey: asIdempotencyKey("win-001"), fromAccount: t, toAccount: c, amountCents: 100, currency: "USD", memo: "m1" });
+      await store.postTransfer({ idempotencyKey: asIdempotencyKey("win-002"), fromAccount: t, toAccount: c, amountCents: 200, currency: "USD", memo: "m2" });
       const hi = new Date(Date.now() + 5_000).toISOString();
       const rows = await store.listEntriesByWindow(c, lo, hi);
       assert.equal(rows.length, 2);
