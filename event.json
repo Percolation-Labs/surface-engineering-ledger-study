@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"5f0e47b559ad92f762bcf70ad21147a7","expected_board":"9ec0a52fd69da9997fd876c61751e8e5027878f7","observed_at":1798119905,"request":{"args":["claim","ledger","treasury-wire-legacy","agy"],"attached":[]}}
+{"format":0,"event_kind":"card.claimed","operation_id":"ed8f59e13df555b5f0a7d47059d19f2d","expected_board":"5e110a8770f04b86dc521c1af592e82d52d060e0","observed_at":1798119905,"request":{"args":["claim","ledger","treasury-settlement-v1","claude"],"attached":[]}}
