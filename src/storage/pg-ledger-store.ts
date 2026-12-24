@@ -20,13 +20,13 @@ export class PgLedgerStore implements LedgerStore {
   constructor(private readonly pool: Pool) {}
 
   async migrate(): Promise<void> {
-    for (const f of ["001_init.sql", "002_holds.sql"]) {
+    for (const f of ["001_init.sql", "002_holds.sql", "003_balance_cache.sql"]) {
       await this.pool.query(fs.readFileSync(path.resolve("src/storage/migrations", f), "utf8"));
     }
   }
 
   async reset(): Promise<void> {
-    await this.pool.query("TRUNCATE holds, ledger_entries, transfers, accounts RESTART IDENTITY CASCADE");
+    await this.pool.query("TRUNCATE account_balances, holds, ledger_entries, transfers, accounts RESTART IDENTITY CASCADE");
   }
 
   async createAccount(input: CreateAccountInput): Promise<Account> {
@@ -36,6 +36,10 @@ export class PgLedgerStore implements LedgerStore {
        ON CONFLICT (id) DO UPDATE SET name = accounts.name
        RETURNING id, name, currency, allow_negative, created_at`,
       [input.id, input.name, input.currency, input.allowNegative],
+    );
+    await this.pool.query(
+      "INSERT INTO account_balances (account_id, balance_cents) VALUES ($1, 0) ON CONFLICT (account_id) DO NOTHING",
+      [input.id],
     );
     const r = res.rows[0];
     return {
@@ -58,12 +62,11 @@ export class PgLedgerStore implements LedgerStore {
   }
 
   async getBalanceCents(id: AccountId): Promise<Result<number>> {
-    const acc = await this.getAccount(id);
-    if (!acc) return { ok: false, error: { kind: "account_not_found", accountId: id } };
     const res = await this.pool.query(
-      "SELECT COALESCE(SUM(delta_cents), 0)::BIGINT AS bal FROM ledger_entries WHERE account_id = $1",
+      "SELECT balance_cents AS bal FROM account_balances WHERE account_id = $1",
       [id],
     );
+    if (!res.rows[0]) return { ok: false, error: { kind: "account_not_found", accountId: id } };
     return { ok: true, value: Number(res.rows[0].bal) };
   }
 
@@ -78,9 +81,9 @@ export class PgLedgerStore implements LedgerStore {
   }
 
   private async availableInTx(client: PoolClient, id: string): Promise<number> {
-    const b = await client.query("SELECT COALESCE(SUM(delta_cents), 0)::BIGINT AS bal FROM ledger_entries WHERE account_id = $1", [id]);
+    const b = await client.query("SELECT balance_cents AS bal FROM account_balances WHERE account_id = $1", [id]);
     const h = await client.query("SELECT COALESCE(SUM(amount_cents), 0)::BIGINT AS held FROM holds WHERE account_id = $1 AND status = 'open'", [id]);
-    return Number(b.rows[0].bal) - Number(h.rows[0].held);
+    return Number(b.rows[0]?.bal ?? 0) - Number(h.rows[0].held);
   }
 
   private async insertTransferInTx(client: PoolClient, req: TransferRequest): Promise<TransferReceipt> {
@@ -95,6 +98,14 @@ export class PgLedgerStore implements LedgerStore {
       `INSERT INTO ledger_entries (transfer_id, account_id, delta_cents, currency, memo, posted_at)
        VALUES ($1, $2, $3, $4, $5, $6), ($1, $7, $8, $4, $5, $6)`,
       [transferId, req.fromAccount, -req.amountCents, req.currency, req.memo, postedAt, req.toAccount, req.amountCents],
+    );
+    await client.query(
+      "UPDATE account_balances SET balance_cents = balance_cents - $2, updated_at = NOW() WHERE account_id = $1",
+      [req.fromAccount, req.amountCents],
+    );
+    await client.query(
+      "UPDATE account_balances SET balance_cents = balance_cents + $2, updated_at = NOW() WHERE account_id = $1",
+      [req.toAccount, req.amountCents],
     );
     return {
       transferId, idempotencyKey: req.idempotencyKey, fromAccount: req.fromAccount,

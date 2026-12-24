@@ -33,6 +33,7 @@
     "storage": [
       "src/storage/migrations/001_init.sql",
       "src/storage/migrations/002_holds.sql",
+      "src/storage/migrations/003_balance_cache.sql",
       "src/storage/pg-ledger-store.ts",
       "src/storage/memory-ledger-store.ts",
       "tests/contract/ledger-store.contract.test.ts"
