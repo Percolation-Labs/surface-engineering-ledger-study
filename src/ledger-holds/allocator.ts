@@ -47,6 +47,37 @@ export class DefaultHoldAllocator implements HoldAllocator {
     return res;
   }
 
+  async capturePartial(holdId: string, captureCents: number): Promise<Result<TransferReceipt, EnterpriseError>> {
+    const hold = this.managed.get(holdId);
+    if (!hold) return { ok: false, error: { kind: "hold_not_found", holdId } };
+    if (hold.status !== "open") {
+      return { ok: false, error: { kind: "hold_already_settled", holdId, status: hold.status } };
+    }
+    if (!Number.isInteger(captureCents) || captureCents <= 0 || captureCents > hold.amountCents) {
+      return {
+        ok: false,
+        error: { kind: "invalid_capture_amount", requestedCents: captureCents, holdCents: hold.amountCents },
+      };
+    }
+    if (captureCents === hold.amountCents) {
+      return this.captureFull(holdId);
+    }
+    const rel = await this.store.releaseHold(holdId);
+    if (!rel.ok) return rel;
+    const posted = await this.store.postTransfer({
+      idempotencyKey: `${holdId}:partial` as never,
+      fromAccount: hold.accountId,
+      toAccount: hold.destinationAccount,
+      amountCents: captureCents,
+      currency: hold.currency,
+      memo: `partial_capture:${hold.memo}`,
+    });
+    if (!posted.ok) return posted;
+    this.managed.set(holdId, { ...hold, status: "captured" });
+    await this.logEvent(holdId, "partial_captured", captureCents);
+    return posted;
+  }
+
   async release(holdId: string): Promise<Result<Hold, EnterpriseError>> {
     const res = await this.store.releaseHold(holdId);
     if (!res.ok) return res;

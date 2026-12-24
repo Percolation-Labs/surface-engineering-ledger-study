@@ -29,6 +29,8 @@ export interface ManagedHold extends Hold {
 export interface HoldAllocator {
   authorize(req: HoldAllocationRequest): Promise<Result<ManagedHold, EnterpriseError>>;
   captureFull(holdId: string): Promise<Result<TransferReceipt, EnterpriseError>>;
+  /** HOLD-3: capture <= hold amount and atomically release unused remainder. */
+  capturePartial(holdId: string, captureCents: number): Promise<Result<TransferReceipt, EnterpriseError>>;
   release(holdId: string): Promise<Result<Hold, EnterpriseError>>;
   listOpenHolds(): readonly ManagedHold[];
 }

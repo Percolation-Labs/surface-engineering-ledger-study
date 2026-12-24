@@ -52,4 +52,43 @@ describe("ledger-holds contract (HOLD-1, HOLD-2, TTL sweeper)", () => {
     const availAfter = await store.getAvailableBalanceCents(cust);
     assert.equal(availAfter.ok && availAfter.value, 10_000);
   });
+
+  it("HOLD-3: captures partial amount and returns remainder to available balance", async () => {
+    const store = new MemoryLedgerStore();
+    const bank = asAccountId("bank_p");
+    const cust = asAccountId("cust_p");
+    const merch = asAccountId("merch_p");
+    await store.createAccount({ id: bank, name: "Bank", currency: "USD", allowNegative: true });
+    await store.createAccount({ id: cust, name: "Cust", currency: "USD", allowNegative: false });
+    await store.createAccount({ id: merch, name: "Merch", currency: "USD", allowNegative: false });
+    await store.postTransfer({
+      idempotencyKey: asIdempotencyKey("fund-partial-1"),
+      fromAccount: bank,
+      toAccount: cust,
+      amountCents: 10_000,
+      currency: "USD",
+      memo: "seed",
+    });
+
+    const allocator = new DefaultHoldAllocator(store, { now: () => new Date() });
+    const h = await allocator.authorize({
+      idempotencyKey: asIdempotencyKey("auth-partial-1"),
+      accountId: cust,
+      destinationAccount: merch,
+      amountCents: 8_000,
+      currency: "USD",
+      memo: "hotel",
+      ttlSeconds: 300,
+    });
+    assert.equal(h.ok, true);
+
+    const over = await allocator.capturePartial(h.ok ? h.value.holdId : "", 9_000);
+    assert.equal(over.ok, false);
+    assert.equal(!over.ok && over.error.kind, "invalid_capture_amount");
+
+    const cap = await allocator.capturePartial(h.ok ? h.value.holdId : "", 5_500);
+    assert.equal(cap.ok, true);
+    const avail = await store.getAvailableBalanceCents(cust);
+    assert.equal(avail.ok && avail.value, 4_500);
+  });
 });
