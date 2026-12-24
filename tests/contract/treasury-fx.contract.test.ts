@@ -26,6 +26,10 @@ describe("treasury-fx contract (FX-1)", () => {
       assert.equal(conv.ok, true);
       assert.equal(conv.ok && conv.value, 10_783);
 
+      const split = await fx.convertWithFeeSplit(q.quoteId, 10_000, 200);
+      assert.equal(split.ok, true);
+      assert.equal(split.ok && split.value.targetMerchantCents + split.value.targetFeeCents, 10_783);
+
       nowMs += 65_000;
       const expired = await fx.convertAmount(q.quoteId, 10_000);
       assert.equal(expired.ok, false);
