@@ -69,5 +69,32 @@ describe("treasury-settlement facade (SETTLE-1)", () => {
     const conf = await coord.confirmRailWebhook(res.ok ? res.value.settlementId : ("" as never), res.ok ? res.value.payoutId : "");
     assert.equal(conf.ok && conf.value.status, "settled");
     assert.equal((await compliance.verifyAuditChain()).valid, true);
+
+    // Partial-capture multi-currency settlement (HOLD-3 + FX-2)
+    const hold2 = await holds.authorize({
+      idempotencyKey: asIdempotencyKey("auth-eur-2"),
+      accountId: cust,
+      destinationAccount: merch,
+      amountCents: 10_000,
+      currency: "EUR",
+      memo: "inv-partial",
+      ttlSeconds: 600,
+    });
+    assert.equal(hold2.ok, true);
+    const res2 = await coord.settleHoldToRail({
+      idempotencyKey: asIdempotencyKey("settle-eur-2"),
+      holdId: hold2.ok ? hold2.value.holdId : "",
+      captureCents: 6_000,
+      customerAccount: cust,
+      counterpartyName: "Nordic SaaS GmbH",
+      beneficiaryIban: "DE89370400440532013000",
+      quoteId: quote.quoteId,
+      feeBps: 200,
+      sourceCurrency: "EUR",
+    });
+    assert.equal(res2.ok, true);
+    assert.equal(res2.ok && res2.value.capturedSourceCents, 6_000);
+    const remainingAvail = await store.getAvailableBalanceCents(cust);
+    assert.equal(remainingAvail.ok && remainingAvail.value, 4_000);
   });
 });

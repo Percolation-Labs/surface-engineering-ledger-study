@@ -9,6 +9,7 @@ import type { EnterpriseError, QuoteId, SettlementId, SettlementRecord } from ".
 export interface SettleHoldInput {
   readonly idempotencyKey: IdempotencyKey;
   readonly holdId: string;
+  readonly captureCents?: number;
   readonly customerAccount: AccountId;
   readonly counterpartyName: string;
   readonly beneficiaryIban: string;

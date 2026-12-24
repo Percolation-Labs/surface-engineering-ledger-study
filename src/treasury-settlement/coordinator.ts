@@ -18,7 +18,10 @@ export class DefaultSettlementCoordinator implements SettlementService {
   ) {}
 
   async settleHoldToRail(input: SettleHoldInput): Promise<Result<SettlementRecord, EnterpriseError>> {
-    const cap = await this.holds.captureFull(input.holdId);
+    const cap =
+      input.captureCents !== undefined
+        ? await this.holds.capturePartial(input.holdId, input.captureCents)
+        : await this.holds.captureFull(input.holdId);
     if (!cap.ok) return cap;
 
     const screened = await this.compliance.screenAndReserveVelocity({
@@ -29,14 +32,11 @@ export class DefaultSettlementCoordinator implements SettlementService {
     });
     if (!screened.ok) return screened;
 
-    const quote = await this.fx.getValidQuote(input.quoteId);
-    if (!quote.ok) return quote;
+    const split = await this.fx.convertWithFeeSplit(input.quoteId, cap.value.amountCents, input.feeBps);
+    if (!split.ok) return split;
 
-    const conv = await this.fx.convertAmount(input.quoteId, cap.value.amountCents);
-    if (!conv.ok) return conv;
-
-    const feeCents = Math.round((conv.value * input.feeBps) / 10_000);
-    const payoutCents = conv.value - feeCents;
+    const feeCents = split.value.targetFeeCents;
+    const payoutCents = split.value.targetMerchantCents;
     const settlementId = `set_${randomUUID().slice(0, 8)}` as SettlementId;
 
     const enq = await this.rail.enqueue({
@@ -44,7 +44,7 @@ export class DefaultSettlementCoordinator implements SettlementService {
       settlementId,
       beneficiaryIban: input.beneficiaryIban,
       amountCents: payoutCents,
-      currency: quote.value.toCurrency,
+      currency: split.value.toCurrency,
     });
     if (!enq.ok) return enq;
 
@@ -53,7 +53,7 @@ export class DefaultSettlementCoordinator implements SettlementService {
       idempotencyKey: input.idempotencyKey,
       holdId: input.holdId,
       sourceCurrency: input.sourceCurrency,
-      targetCurrency: quote.value.toCurrency,
+      targetCurrency: split.value.toCurrency,
       capturedSourceCents: cap.value.amountCents,
       payoutCents,
       feeCents,
