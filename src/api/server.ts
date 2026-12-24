@@ -3,7 +3,6 @@ import type { LedgerStore } from "../contracts/ledger-store.js";
 import type { BillingService, ReportingService } from "../contracts/services.js";
 import { asAccountId, asIdempotencyKey, type CurrencyCode } from "../contracts/types.js";
 import { statusForError } from "./http-errors.js";
-import { handleLegacyTransfer } from "./legacy-v1-routes.js";
 
 async function readJson(req: IncomingMessage): Promise<Record<string, unknown>> {
   const chunks: Buffer[] = [];
@@ -37,7 +36,15 @@ export function createLedgerServer(deps: {
       }
       if (req.method === "POST" && url.pathname === "/v1/transfers") {
         const b = await readJson(req);
-        return await handleLegacyTransfer(deps.store, b, res);
+        const out = await deps.store.postTransfer({
+          idempotencyKey: asIdempotencyKey(String(b.idempotencyKey ?? "")),
+          fromAccount: asAccountId(String(b.fromAccount ?? "")),
+          toAccount: asAccountId(String(b.toAccount ?? "")),
+          amountCents: Number(b.amountCents ?? 0),
+          currency: (b.currency as CurrencyCode) ?? "USD",
+          memo: String(b.memo ?? ""),
+        });
+        return out.ok ? sendJson(res, 200, out.value) : sendJson(res, statusForError(out.error), { error: out.error });
       }
       if (req.method === "POST" && url.pathname === "/v2/invoices/settle") {
         const b = await readJson(req);

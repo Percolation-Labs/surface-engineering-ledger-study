@@ -28,12 +28,14 @@
       "summary": "ACID double-entry ledger, SQL migrations, and in-memory projection",
       "files": [
         "src/storage/migrations/001_init.sql",
+        "src/storage/migrations/002_holds.sql",
+        "src/storage/migrations/003_balance_cache.sql",
         "src/storage/pg-ledger-store.ts",
         "src/storage/memory-ledger-store.ts",
         "tests/contract/ledger-store.contract.test.ts"
       ],
-      "checks": ["contract-pg", "contract-memory"],
-      "clauses": ["STORE-1", "STORE-2"]
+      "checks": ["contract-pg", "contract-memory", "contract-concurrency"],
+      "clauses": ["STORE-1", "STORE-4", "STORE-5", "HOLD-1", "HOLD-2"]
     },
     {
       "id": "domain/billing",
@@ -43,9 +45,7 @@
       "summary": "Pure invoice settlement and fee calculation depending only on contracts",
       "files": [
         "src/domain/billing-service.ts",
-        "src/domain/legacy-transfer.ts",
-        "tests/unit/billing.test.ts",
-        "tests/unit/legacy-transfer.test.ts"
+        "tests/unit/billing.test.ts"
       ],
       "checks": ["unit"],
       "clauses": ["LEDGER-1"]
@@ -58,9 +58,11 @@
       "summary": "Account statements and compliance rollups over LedgerStore",
       "files": [
         "src/reporting/reporting-service.ts",
+        "src/reporting/trial-balance.ts",
         "tests/unit/reporting.test.ts"
       ],
-      "checks": ["unit"]
+      "checks": ["unit"],
+      "clauses": ["REPORT-1", "REPORT-2", "REPORT-4"]
     },
     {
       "id": "api/http",
@@ -71,7 +73,6 @@
       "files": [
         "src/api/server.ts",
         "src/api/http-errors.ts",
-        "src/api/legacy-v1-routes.ts",
         "tests/integration/api.test.ts"
       ],
       "checks": ["integration"]
