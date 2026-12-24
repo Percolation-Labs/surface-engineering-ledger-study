@@ -1,0 +1,118 @@
+{
+  "format": 1,
+  "nodes": [
+    {
+      "id": "contracts/core",
+      "module": "contracts",
+      "parent": "contracts",
+      "name": "Domain Contracts",
+      "summary": "Branded types, LedgerError union, LedgerStore & service interfaces",
+      "files": [
+        "src/contracts/types.ts",
+        "src/contracts/ledger-store.ts",
+        "src/contracts/services.ts"
+      ],
+      "interfaces": [
+        "src/contracts/types.ts",
+        "src/contracts/ledger-store.ts",
+        "src/contracts/services.ts"
+      ],
+      "checks": ["typecheck", "boundaries"],
+      "clauses": ["STORE-1", "STORE-2", "LEDGER-1"]
+    },
+    {
+      "id": "storage/pg",
+      "module": "storage",
+      "parent": "storage",
+      "name": "PostgreSQL Store",
+      "summary": "ACID double-entry ledger, SQL migrations, and in-memory projection",
+      "files": [
+        "src/storage/migrations/001_init.sql",
+        "src/storage/migrations/002_holds.sql",
+        "src/storage/migrations/003_balance_cache.sql",
+        "src/storage/pg-ledger-store.ts",
+        "src/storage/memory-ledger-store.ts",
+        "tests/contract/ledger-store.contract.test.ts"
+      ],
+      "checks": ["contract-pg", "contract-memory", "contract-concurrency"],
+      "clauses": ["STORE-1", "STORE-4", "STORE-5", "HOLD-1", "HOLD-2"]
+    },
+    {
+      "id": "domain/billing",
+      "module": "domain",
+      "parent": "domain",
+      "name": "Billing & Settlement",
+      "summary": "Pure invoice settlement and fee calculation depending only on contracts",
+      "files": [
+        "src/domain/billing-service.ts",
+        "tests/unit/billing.test.ts"
+      ],
+      "checks": ["unit"],
+      "clauses": ["LEDGER-1"]
+    },
+    {
+      "id": "reporting/statements",
+      "module": "reporting",
+      "parent": "reporting",
+      "name": "Reporting & Statements",
+      "summary": "Account statements and compliance rollups over LedgerStore",
+      "files": [
+        "src/reporting/reporting-service.ts",
+        "src/reporting/trial-balance.ts",
+        "tests/unit/reporting.test.ts"
+      ],
+      "checks": ["unit"],
+      "clauses": ["REPORT-1", "REPORT-2", "REPORT-4"]
+    },
+    {
+      "id": "api/http",
+      "module": "api",
+      "parent": "api",
+      "name": "HTTP Presentation Tier",
+      "summary": "REST endpoints mapping headers and JSON payloads to domain services",
+      "files": [
+        "src/api/server.ts",
+        "src/api/http-errors.ts",
+        "tests/integration/api.test.ts"
+      ],
+      "checks": ["integration"]
+    }
+  ],
+  "edges": [
+    {
+      "id": "storage-contracts",
+      "from": "storage/pg",
+      "to": "contracts/core",
+      "name": "Implements LedgerStore",
+      "checks": ["typecheck", "contract-pg"]
+    },
+    {
+      "id": "domain-contracts",
+      "from": "domain/billing",
+      "to": "contracts/core",
+      "name": "Depends on LedgerStore",
+      "checks": ["typecheck", "boundaries"]
+    },
+    {
+      "id": "reporting-contracts",
+      "from": "reporting/statements",
+      "to": "contracts/core",
+      "name": "Reads LedgerStore",
+      "checks": ["typecheck", "boundaries"]
+    },
+    {
+      "id": "api-domain",
+      "from": "api/http",
+      "to": "domain/billing",
+      "name": "Invokes BillingService",
+      "checks": ["integration"]
+    },
+    {
+      "id": "api-reporting",
+      "from": "api/http",
+      "to": "reporting/statements",
+      "name": "Invokes ReportingService",
+      "checks": ["integration"]
+    }
+  ]
+}
