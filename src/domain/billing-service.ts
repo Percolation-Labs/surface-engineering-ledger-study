@@ -4,7 +4,7 @@ import type {
   InvoicePaymentInput,
   InvoicePaymentReceipt,
 } from "../contracts/services.js";
-import { asIdempotencyKey, type Result } from "../contracts/types.js";
+import { asIdempotencyKey, type CurrencyCode, type Hold, type AccountId, type IdempotencyKey, type Result, type TransferReceipt } from "../contracts/types.js";
 
 // Pure domain policy depending ONLY on contracts (SE-5).
 export class DefaultBillingService implements BillingService {
@@ -22,11 +22,8 @@ export class DefaultBillingService implements BillingService {
 
     const merchantRes = await this.store.postTransfer({
       idempotencyKey: asIdempotencyKey(`${input.idempotencyKey}:merchant`),
-      fromAccount: input.customerAccount,
-      toAccount: input.merchantAccount,
-      amountCents: netMerchantCents,
-      currency: input.currency,
-      memo: `Invoice ${input.invoiceId} net payout`,
+      fromAccount: input.customerAccount, toAccount: input.merchantAccount,
+      amountCents: netMerchantCents, currency: input.currency, memo: `Invoice ${input.invoiceId} net payout`,
     });
     if (!merchantRes.ok) return merchantRes;
 
@@ -34,25 +31,41 @@ export class DefaultBillingService implements BillingService {
     if (feeCents > 0) {
       const feeRes = await this.store.postTransfer({
         idempotencyKey: asIdempotencyKey(`${input.idempotencyKey}:fee`),
-        fromAccount: input.customerAccount,
-        toAccount: input.feeAccount,
-        amountCents: feeCents,
-        currency: input.currency,
-        memo: `Invoice ${input.invoiceId} platform fee`,
+        fromAccount: input.customerAccount, toAccount: input.feeAccount,
+        amountCents: feeCents, currency: input.currency, memo: `Invoice ${input.invoiceId} platform fee`,
       });
       if (!feeRes.ok) return feeRes;
       feeTransfer = feeRes.value;
     }
-
     return {
       ok: true,
-      value: {
-        invoiceId: input.invoiceId,
-        merchantTransfer: merchantRes.value,
-        feeTransfer,
-        netMerchantCents,
-        feeCents,
-      },
+      value: { invoiceId: input.invoiceId, merchantTransfer: merchantRes.value, feeTransfer, netMerchantCents, feeCents },
     };
+  }
+
+  async authorizeInvoice(input: {
+    idempotencyKey: IdempotencyKey;
+    customerAccount: AccountId;
+    merchantAccount: AccountId;
+    amountCents: number;
+    currency: CurrencyCode;
+    invoiceId: string;
+  }): Promise<Result<Hold>> {
+    return this.store.placeHold({
+      idempotencyKey: input.idempotencyKey,
+      accountId: input.customerAccount,
+      destinationAccount: input.merchantAccount,
+      amountCents: input.amountCents,
+      currency: input.currency,
+      memo: `Auth hold for invoice ${input.invoiceId}`,
+    });
+  }
+
+  async captureAuthorization(holdId: string): Promise<Result<TransferReceipt>> {
+    return this.store.captureHold(holdId);
+  }
+
+  async voidAuthorization(holdId: string): Promise<Result<Hold>> {
+    return this.store.releaseHold(holdId);
   }
 }
