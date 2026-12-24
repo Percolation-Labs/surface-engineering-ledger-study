@@ -1,0 +1,25 @@
+{
+  "bundle_format": "0.1-draft",
+  "id": "botboard.v0.shared-tree",
+  "protocol_major": 0,
+  "settings": "settings.json",
+  "agreement": "agreement.md",
+  "required_policy_capabilities": [
+    "manual-claims/v0",
+    "exact-file-map/v0",
+    "explicit-checkpoint/v0",
+    "commit-evidence/v0"
+  ],
+  "entrypoints": [
+    "skills/work.md",
+    "agreement.md",
+    "surface-policy.md",
+    "test-policy.md",
+    "delivery-policy.md",
+    "language-policy.md",
+    "python-policy.md",
+    "ocaml-policy.md",
+    "typescript-policy.md",
+    "interface-workflow.md"
+  ]
+}
