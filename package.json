@@ -10,7 +10,7 @@
     "test:unit": "node --import tsx --test tests/unit/*.test.ts",
     "test:contract": "node --import tsx --test tests/contract/*.test.ts",
     "test:integration": "node --import tsx --test tests/integration/*.test.ts",
-    "test:all": "npm run typecheck && npm run boundaries && node --import tsx --test tests/**/*.test.ts"
+    "test:all": "npm run typecheck && npm run boundaries && node --import tsx --test --test-concurrency=1 tests/**/*.test.ts"
   },
   "dependencies": {
     "pg": "^8.13.1"
