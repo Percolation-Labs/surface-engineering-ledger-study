@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"f72ca89b210ec22c9c1bc0e2ca2da586","expected_board":"eae05e5cc7a8d3811ce11a1d3c0f579d0d166293","observed_at":1798118340,"request":{"args":["claim","ledger","ci-test-isolation","agy"],"attached":[]}}
+{"format":0,"event_kind":"resource.acquired","operation_id":"7f529088aad6ca934a456dd996bdad1f","expected_board":"74e05c61e109f28a7cb91d107a0bdc251fb7f4ab","observed_at":1798118340,"request":{"args":["acquire","ledger","ci-test-isolation","agy","f72ca89b210ec22c9c1bc0e2ca2da586","--staged"],"attached":[["package.json"]]}}
