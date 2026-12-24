@@ -1,284 +1,280 @@
-# Parallel AI Agents on One Git Branch: What Actually Happens When You Throw Away Worktrees
+# Deeply Nested Surfaces: What Happened When Five AI Agents Evolved a 6-Tier PostgreSQL System on One Git Branch
 
-*A reproducible enterprise PostgreSQL case study mixing Claude Code, Codex CLI, and Antigravity on BotBoard — complete with real failures, real refusals, apoptosis, and Studio Observatory statistics.*
+*A longitudinal empirical case study of BotBoard (`bb`), Surface Mitosis, Multi-Surface Projection Vectors, Deep Transitive Promise Escapes, and 3-Way Observatory Counterfactuals.*
 
----
-
-> **Reproduce every claim in this article:** The entire repository — all 18 source commits, the PostgreSQL 17 migrations, the contract tests, **and the complete 138-event `refs/heads/botboard` coordination log** — is open source at **[github.com/Percolation-Labs/surface-engineering-ledger-study](https://github.com/Percolation-Labs/surface-engineering-ledger-study)**. Clone it, run `git fetch origin botboard:refs/heads/botboard && bb board audit ledger claude`, and inspect every number yourself.
+**Companion repository (with full Git + `refs/heads/botboard` audit trail):** [github.com/Percolation-Labs/surface-engineering-ledger-study](https://github.com/Percolation-Labs/surface-engineering-ledger-study)
 
 ---
 
-## Why We Rejected Conventional Wisdom
+## 1. The Question Most Multi-Agent Benchmarks Never Ask
 
-Ask ten teams how to run multiple AI coding agents in parallel today and nine will give you the exact same answer: *give every agent its own Git worktree, let them work in isolation, and sort out the merges later.*
+Conventional wisdom for parallel AI coding agents is simple: give every agent its own Git worktree, let them sprint in isolation, and pray the merge queue survives.
 
-That advice feels safe — right up until four fast agents spend twenty minutes inventing incompatible assumptions across four branches and dump a 900-line semantic merge conflict onto a human reviewer.
+**Surface Engineering** asks the inverse question: *what happens when you refuse worktrees and require five parallel AI agents — across Claude, Codex, and Gemini/Antigravity — to evolve a real enterprise PostgreSQL application together on a single shared working tree?*
 
-**[BotBoard (`bb`)](https://percolation-labs.github.io/BotBoard/)** and **Surface Engineering** test the opposite hypothesis — deliberately counter to conventional wisdom:
+In a toy 4-layer CRUD app, almost any coordination scheme looks fine. Real enterprise software is not flat. Real systems have **deeply nested surfaces**: six dependency tiers from database advisory locks up to HMAC-signed webhooks, bounded contexts with three and four levels of internal sub-surfaces, shared operational crossings like PostgreSQL table ownership, and subtle bugs born at Tier 3 that pass every local unit test and only detonate two layers higher at Tier 5 reconciliation.
 
-> **What changes when you *require* parallel agents to coordinate around one shared working tree and one shared state?**
+So we ran an 11-cycle empirical study — **Meridian Treasury Ledger**, an enterprise TypeScript + PostgreSQL 17 treasury, billing, compliance, FX, and payout platform — starting from a clean `bb init` and letting five agents evolve it from a flat 4-tier foundation (Cycles 0–5) into a **14-module, 6-tier, 4-level deeply nested architecture** (Cycles 6–11) through real contention and **surface mitosis**.
 
-When agents cannot hide behind separate worktrees, hidden coupling cannot hide either. You are forced to draw explicit module boundaries, agree interface contracts *before* dividing work, keep unfinished drafts in scratch space, and verify exact commits. The payoff isn't day-one magic; it is downstream trunk velocity, near-zero merge pain, and a codebase that stays legible to every stateless agent that arrives next.
-
-Equally important: Surface Engineering does **not** bolt on parallel ceremony. There is no OpenSpec, no Spec Kit, no `docs/adr/` directory, no RFC folder, no Jira mirror, and no agent memory-bank markdown tree that immediately drifts out of sync with the code. **Use core Git primitives wherever possible**:
-
-- **Specification language lives in Git commits** (stable `Clause:` IDs, `Supersedes:` links, preserved via rebase).
-- **ADR decision language lives in Pull Requests** (Context, Decision, Consequences, Alternatives rejected, Observed acceptance — with essential `Decision:` blocks in the final substantive commit).
-- **Coordination, holds, checkpoints, and evidence live on one Git ref** (`refs/heads/botboard`).
-- **Contracts live beside the code they govern** (typed interfaces, `.botboard/project.json`, `.botboard/studio.json`).
-
-To put this to a real test — warts, failures, and all — we built **Meridian Treasury Ledger**, a traditional 4-tier enterprise TypeScript + PostgreSQL 17 application, across five BotBoard cycles mixing **Claude Code (`claude-opus-4-6`)**, **Codex CLI (`gpt-6`)**, and **Antigravity (`gemini-pro`)**.
+Every failure, contention exit code, broken trunk check, check retraction, and Observatory metric in this article comes straight from the immutable `refs/heads/botboard` log and Git history in the companion repository. Nothing was simulated or scrubbed.
 
 ---
 
-## Setup: From Zero to a Verified Schematic in 5 Minutes
+## 2. Zero-Magic Onboarding: How `bb` Guides the Agents
 
-Everything starts with ordinary tools — no coordination server, no Redis, no database for the board itself:
+A recurring failure mode in engineering case studies is hidden scaffolding — the author casually mentions writing a custom lint script or secret CI hook and leaves readers wondering how to reproduce it.
 
-```sh
-brew tap percolation-labs/botboard https://github.com/Percolation-Labs/BotBoard.git
-brew install percolation-labs/botboard/botboard
+BotBoard is designed so the **human does not invent ceremony or write magic scripts**. You initialize one Git-backed board and let `bb`'s versioned policy bundle guide the agents:
 
+```bash
+# Install BotBoard (macOS/Linux)
+brew install Percolation-Labs/tap/botboard
+
+# Initialize a new repo with BotBoard + versioned policy bundle
 mkdir surface-engineering-ledger-study && cd surface-engineering-ledger-study
+git init -b main
 bb init ledger
 ```
 
-We spin up PostgreSQL 17 (`docker compose up -d`), declare five explicit modules in `.botboard/project.json` — `contracts`, `storage`, `domain`, `reporting`, and `api` — plus a visual nested schematic in `.botboard/studio.json`, and wire a 50-line gauge script (`scripts/check-boundaries.mjs`) enforcing two concrete rules:
+Running `bb init` commits two things into your repository:
+1. **`AGENTS.md`** — the entry point every coding agent reads on startup.
+2. **`.botboard/bundle/`** — a content-addressed, versioned working policy bundle (`work.md`, `surface-policy.md`, `typescript-policy.md`, `interface-workflow.md`, `delivery-policy.md`, `test-policy.md`).
 
-1. **`SE-5` (Inward dependencies):** Only `storage` may import `pg`. `domain` and `reporting` depend *only* on `contracts`. `api` depends on `contracts`, `domain`, and `reporting`.
-2. **`SE-16` (Explicit tolerances):** Every `.ts` file must stay under 300 lines.
+Next, we register five agents across three model families on the board:
 
-Next, we register our mixed agent roster. Model declarations are self-reported and pinned to each attempt so attribution stays honest in history:
-
-```sh
-bb agent register ledger agy "Antigravity" --model gemini-pro
-bb agent register ledger claude "Claude Code" --model claude-opus-4-6
-bb agent register ledger codex "Codex CLI" --model gpt-6
+```bash
+bb agent register ledger agy        "Antigravity Coordinator" --model gemini-pro
+bb agent register ledger claude     "Claude Architect"        --model claude-opus-4-6
+bb agent register ledger claude-sec "Claude Security & Audit" --model claude-sonnet-4-6
+bb agent register ledger codex      "Codex Domain & FX"       --model gpt-6
+bb agent register ledger codex-pg   "Codex Postgres Specialist" --model gpt-6
 ```
 
-Before writing a single line of implementation or SQL, we follow BotBoard's `plan.v1` sequence:
+From that point on, every agent begins by running `bb agent guide ledger <agent>` and reading the pinned bundle guides. When an agent reads `.botboard/bundle/typescript-policy.md` and `.botboard/bundle/surface-policy.md`, those guides instruct it directly:
+- enable strict TypeScript checking in `tsconfig.json`;
+- enforce inward dependency boundaries (`SE-5`), file/function size caps (`SE-16`), and non-import operational crossings like PostgreSQL table ownership (`surface-policy §3`) using normal project checks wired into `package.json`;
+- prove every claimed gate with an observed negative test (`surface-policy §6`);
+- record actual command outcomes against exact Git commits via `bb check run`.
 
-1. `agy` commits the v1 TypeScript contracts (`LedgerStore`, `BillingService`, `ReportingService`, branded `AccountId` / `IdempotencyKey`, discriminated `LedgerError` union) at commit `3550124`.
-2. `agy` publishes `bb plan schematic` and `bb plan design ... claude`.
-3. **Claude Code** runs as an independent reviewer on its own active card (`review-schematic`), inspects the contracts and boundary script, and records `bb plan agree` — explicitly flagging *"watching Postgres concurrency for LEDGER-1 and STORE-2"* (foreshadowing what breaks in Cycle 3!).
-4. `agy` records `bb plan open`, both cards pass `bb check run`, and the offline planning audit turns green:
+The human never hand-crafts ad-hoc guardrails. The human points the agents at `AGENTS.md` and reviews architectural decisions.
+
+---
+
+## 3. Cycles 0–5: Building the Flat 4-Tier Baseline (and Finding Where It Starts to Crack)
+
+We started deliberately with the classic enterprise textbook diagram: **5 modules** (`contracts`, `storage`, `domain`, `reporting`, `api`).
+
+### Design Before Code (`plan.v1`)
+Before writing a line of implementation, `agy` committed the typed contracts and initial schematic (`3550124`). We ran a real independent `claude -p` review against that commit; `claude` recorded `bb plan agree`, `agy` opened the plan (`bb plan open`), and `bb board audit ledger claude` confirmed the planning order.
+
+### Real Friction & Early Signals in Cycles 1–5
+Even in the flat 5-module phase, working on one shared tree surfaced real issues immediately:
+- **Early boundary refusal (`H4`):** When `claude` attempted to acquire `src/storage/pg-ledger-store.ts` from a `domain`-scoped card, `bb resource acquire` refused immediately with **exit code 3** (`Resource outside permitted surface`) — before a single conflicting edit existed.
+- **Unscripted PostgreSQL test concurrency bug:** In Cycle 1, `node --test` ran `api.test.ts` and `ledger-store.contract.test.ts` concurrently against the same Postgres 17 database, causing `duplicate key value violates unique constraint "pg_type_typname_nsp_index"`. `bb check run` recorded the failure, `bb card finish` refused to close the card, and `codex` fixed test isolation (`--test-concurrency=1`, commit `bbc35af`).
+- **Concurrent interface change + delegation (`DELEGATE-1`):** In Cycle 2, `claude` (`domain-holds`) and `codex` (`reporting-window`) simultaneously sent `surface.request` messages to `agy` (holder of `contract contracts`). `agy` combined both into one `LedgerStore` v2 projection (`contracts-v2`), delegated the Postgres `002_holds.sql` migration to `codex-pg`, and let both consumers build against the projection in parallel. Updating `LedgerError` immediately caused `tsc --noEmit` to flag `TS2366` in `src/api/http-errors.ts` (16 compiler errors) — a **compiled promise** working as designed.
+- **Logical promise break on trunk (`STORE-4`):** In Cycle 3, all unit tests passed, yet a 5-way concurrent `$80` debit test against a `$100` balance succeeded **5 out of 5 times**, driving the balance to **`-$300.00`** (`-30000` cents) because `PgLedgerStore` used an unlocked `SELECT` and `MemoryLedgerStore` yielded across microtasks. We recorded `bb ci break ledger main_broken storage-concurrency codex 2b802f14c8 ...` and tightened `STORE-4` with canonical `ORDER BY id ASC FOR UPDATE` locking (`c70fcae`).
+- **Zero-ripple storage cache (`1fd990f`):** `codex-pg` added `003_balance_cache.sql` (materialized `account_balances` cache) purely inside `storage` — **0 files changed outside `storage`**, 15/15 tests green.
+- **Cross-agent handoff (`SE-17`) + `bb check correct` (`SE-12`) + Apoptosis (`PURGE-1`):** `codex` drafted `trial-balance.ts` into a checkpoint, `claude` restored and shipped it (`048c748`), `agy` retracted a prematurely green check via `bb check correct` when missing accounts were silently skipped (`17b761e`), and `agy` pruned 3 obsolete legacy files (`5fba459`).
+
+By the end of Cycle 5 (`5fba459`), the flat 4-tier app looked healthy on paper: **14 files, 1,222 LOC, 91.7% locality (`11/12`), 92.3% module precision (`12/13`), 0 cycles, 100% under 300 LOC.**
+
+Then real enterprise requirements arrived — and the flat 4-tier diagram broke down.
+
+---
+
+## 4. Cycle 6: Real Contention & Surface Mitosis
+
+In Cycle 6, the product roadmap added real enterprise treasury complexity: **multi-currency FX quotes, sanctions & velocity compliance, a SHA-256 hash-chained audit trail, transactional bank payout outboxes, recurring subscriptions with proration & dunning, three-way reconciliation, and HMAC-signed bank webhooks.**
+
+We tried adding them to the flat 4-tier map first. Two structural limits snapped immediately:
+
+1. **Multi-agent contention on coarse `domain` (real `exit 3`):** `claude` claimed `domain-fx-compliance` and acquired `contract domain`. Moments later, `codex` claimed `domain-subscriptions` and ran `bb resource acquire ... contract domain`:
+   ```text
+   bb: Resource held by another attempt (agent claude, card domain-fx-compliance)
+   EXIT_CODE=3
+   ```
+   Two completely unrelated business capabilities — FX/compliance and subscription proration — were **serialized** solely because the flat 4-tier architecture dumped all business logic into one coarse `domain` box.
+2. **File-size pressure on coarse `storage` (`SE-16`):** `wc -l src/storage/pg-ledger-store.ts` reported **`298` lines** against the `300`-line tolerance cap. Adding holds audit events, FX quotes, payout outboxes, and advisory locks into `storage` would shatter the cap immediately.
+
+### The Mitosis Split: From 5 Flat Modules to 14 Active Modules, 6 Tiers, and 4 Nesting Levels
+
+Instead of hacking exceptions into the rules, `agy` logged an `architecture.mitosis` message on the board, `claude` and `codex` checkpointed their contending cards cleanly, and we performed **Surface Mitosis** (`24c10ce`) — splitting the flat horizontal tiers into **vertical + layered bounded contexts** across **6 strict dependency tiers**:
+
+| Tier | Owning Modules (`.botboard/project.json`) | 4-Level Nested Sub-Surfaces (`.botboard/studio.json`) | Owned PostgreSQL Tables |
+|---:|---|---|---|
+| **0** | `contracts` | `contracts/types`, `contracts/enterprise` | *(pure types, zero I/O)* |
+| **1** | `infra-pg` | `infra-pg/pool`, `infra-pg/locks/advisory`, `infra-pg/migrations` | `schema_migrations` |
+| **2** | `storage`, `ledger-holds`, `compliance` | `storage/accounts/balance-cache`; `ledger-holds/allocator/fifo/partial-capture` (**L4**); `compliance/audit/hash-chain/verifier` (**L4**) | `accounts`, `ledger_entries`, `account_balances`, `idempotency_keys`, `holds`, `hold_audit_events`, `compliance_limits`, `audit_chain` |
+| **3** | `treasury-fx`, `treasury-payout-rail`, `treasury-settlement` *(+ `treasury-manual-wire`)* | `treasury-fx/pricer/spread/conservation` (**L4**); `treasury-payout-rail/outbox/state-machine`; `treasury-settlement/coordinator` | `fx_quotes`, `payout_outbox`, `settlement_batches` |
+| **4** | `domain`, `billing-subscriptions` | `domain/tax`, `domain/invoices`; `billing-subscriptions/proration`, `billing-subscriptions/dunning` | `invoices`, `subscriptions` |
+| **5** | `reporting`, `reporting-reconciliation` | `reporting-reconciliation/three-way/fx-variance/zero-drift-proof` (**L4**) | *(read-only facades)* |
+| **6** | `api`, `api-webhooks` | `api/auth`, `api/routes`; `api-webhooks/verifier`, `api-webhooks/payout-handler` | *(HTTP/HMAC ingress)* |
+
+Two details matter enormously here:
+1. **Ownership vs. Hierarchical Drill-Down:** `.botboard/project.json` defines the **15 owning app modules** (each with its own contract lock and disjoint file set), while `.botboard/studio.json` defines **51 nested nodes across 4 drill-down levels** (`14` L1 roots, `26` L2 subsystems, `7` L3 components, `4` L4 leaf invariants) and **24 directed edges** — validated automatically by `bb project configure` and `bb guard`.
+2. **Operational SQL Table Ownership (`surface-policy §3`):** Because `surface-policy.md` warns that *a shared database table does not stop being a surface because there is no source-code import*, our boundary check enforces **both** the 6-tier TypeScript import DAG (e.g., `billing-subscriptions` may import ONLY `domain` and `contracts`) **and** single-module ownership of all 14 PostgreSQL tables.
+
+---
+
+## 5. Cycle 7: Five Parallel Agents on One Shared Tree
+
+Immediately after surface mitosis, all **five agents** (`agy`, `claude`, `claude-sec`, `codex`, `codex-pg`) built Tiers 1–6 in three rapid parallel waves on the **exact same working directory** — zero worktrees, zero merge commits:
+
+- **Wave A (Tiers 1–2, 3 parallel agents):** `codex-pg` built `infra-pg` (`pg_advisory_xact_lock` + idempotent `schema_migrations`), `claude` built `ledger-holds` (allocator + TTL expiry sweeper), and `claude-sec` built `compliance` (sanctions watchlist, rolling Postgres velocity limits, SHA-256 hash-chained `audit_chain`).
+  - *Real unscripted catch:* During Wave A verification, `tsc --noEmit` failed on `src/compliance/audit-chain.ts(52,51)` (`TS2532: Object is possibly 'undefined'` under `noUncheckedIndexedAccess`). `bb check run` recorded the failed check on `8ddcd9d`, `claude-sec` pushed a 2-line fix (`37e9cc9`), and all three cards closed green (`19/19` tests).
+- **Wave B (Tier 3, 4 parallel agents):** `codex` (`treasury-fx`), `codex-pg` (`treasury-payout-rail`), `agy` (`treasury-manual-wire` — a temporary legacy CSV adapter), and `claude` (`treasury-settlement` facade) landed 4 modules concurrently (`23/23` tests green).
+- **Wave C (Tiers 4–6, ALL 5 agents simultaneously):** `claude` (`domain/tax-engine.ts`), `codex` (`billing-subscriptions`), `codex-pg` (`reporting-reconciliation`), `agy` (`api/auth.ts`), and `claude-sec` (`api-webhooks`) held 5 disjoint module claims simultaneously and finished cleanly (`26/26` tests green, **zero collisions**).
+
+---
+
+## 6. Cycle 8: Multi-Surface Projection Vector (Two Sibling Contracts Changing at Once)
+
+In a flat app, an interface change usually touches one central `contracts` module. In a deeply nested enterprise system, a single feature often spans **two independent contract holders**.
+
+In Cycle 8, adding **partial-capture cross-currency settlement with split FX fees** required simultaneous changes to two sibling lower-tier contracts:
+- **`ledger-holds` (held by `claude`):** add `capturePartial(holdId, captureCents)` (`HOLD-3`), releasing the unused remainder back to customer available balance.
+- **`treasury-fx` (held by `codex`):** add `convertWithFeeSplit(quoteId, sourceCents, feeBps)` (`FX-2`).
+
+Following `.botboard/bundle/interface-workflow.md` (*"Several provider surfaces"*), `agy` (consuming both from Tier 3 `treasury-settlement`) sent `surface.request` messages to both holders. Neither holder could approve the other's boundary. Each published an immutable checkpoint (`proj-holds-v2` → `04665261...`, `proj-fx-v2` → `d5f3e113...`), and `agy` pinned a **2-surface projection vector** on the board:
+
+```json
+{
+  "format": 1,
+  "kind": "surface.adopt",
+  "consumer": "treasury-settlement",
+  "projection_vector": {
+    "ledger-holds": "04665261218d744ae4457d52c6d3c2ac9c97d4b3",
+    "treasury-fx": "d5f3e1139515789c8474a7c73a12821f793163f4"
+  }
+}
+```
+
+All three agents built and published in parallel (`626b5d0`, `33dbe5f`, `9539118`, `27/27` tests green).
+
+**The deeply nested payoff:** Because `treasury-settlement` acted as a Tier-3 facade encapsulating both changes, **Tiers 4, 5, and 6 (`domain`, `billing-subscriptions`, `reporting`, `api`, `api-webhooks`) required zero file edits** (`"tier4_to_6_files_changed": 0`).
+
+---
+
+## 7. Cycle 9: The Deep Transitive Promise Escape (Tier 3 → Tier 5) & The Zero-Ripple Refactor
+
+### Event A: A Bug That Passed Every Local Test Across 4 Tiers and Exploded at Tier 5
+
+When `codex` implemented `convertWithFeeSplit` in Tier 3 (`treasury-fx/pricer.ts`) during Cycle 8, it rounded the platform fee and merchant net **independently**:
+
+```ts
+const targetFeeCents = Math.round((gross * feeBps) / 10_000);
+const targetMerchantCents = Math.round((gross * (10_000 - feeBps)) / 10_000);
+```
+
+On clean round test figures like `$100.00` at `200 bps` (`$98.00 + $2.00 = $100.00`), every single test at Tier 1, Tier 2, Tier 3, and Tier 4 passed **27 out of 27**.
+
+In Cycle 9, `codex-pg` added a Tier-5 **three-way reconciliation test** (`tests/integration/reconciliation.test.ts`) settling 20 everyday invoice amounts (`$10.20`, `$10.60`, `$25.00`, `$49.80`, `$75.00`...) at a standard **2.5% (`250 bps`)** fee. On `$25.00` at `2.5%`, `fee = 62.5¢ → 63¢` and `merchant = 2437.5¢ → 2438¢` (`63 + 2438 = 2501¢`).
+
+The Tier-5 reconciliation suite failed immediately:
 
 ```text
-✓ Audit passed · ledger
-  local:refs/heads/botboard
-  open_design  355012449c5cd4fc8f8ebaa775a591f0ea83c159
-  reviewers  claude
-  events  21
+AssertionError [ERR_ASSERTION]: FX rounding drift leaked to Tier 5: drift=20c
+20 !== 0
 ```
 
----
+**Twenty phantom cents created out of thin air** — invisible to `tsc`, invisible to boundary checks, and invisible to every single Tier 1–4 unit test.
 
-## The Statistics That Actually Matter
+`codex-pg` recorded the second real trunk break on the board:
+```text
+ci.break.v1 main_broken recon-fx-drift 9539118409
+Tier-5 three-way reconciliation caught +20c phantom drift from Tier-3 treasury-fx
+independent rounding at 250 bps (escaped 2 tiers)
+```
 
-Before walking through the ten field events (including the things that broke!), here is the real quantitative summary extracted directly from **`bb board audit ledger claude`** and **BotBoard Studio Observatory** (`analyze_surfaces` and `simulate_surface_map` at HEAD `5fba459`):
+**How Surface Engineering responds to a transitive escape (`SE-FEEDBACK-1`):**
+A brittle team papers over Tier 5 with a `Math.abs(drift) <= 25` tolerance hack. Surface Engineering asks one question: **which lower-tier surface was missing a logical promise?**
 
-| Signal | Hypothesis | Measured Value | Interpretation |
-| --- | --- | --- | --- |
-| **Durable board events** | — | **138** (`16` cards, `17` finishes, `42` checks, `19` holds, `12` messages) | Complete auditable trace on `refs/heads/botboard` |
-| **Change locality** | `H3` | **91.7%** (`11 / 12` classified commits) | Only 1 commit touched >1 module (`contracts-v2` + `http-errors.ts`) |
-| **Declared module precision** | `H3` / `SE-1` | **92.3%** (`12 / 13` pairs) | Co-changing files overwhelmingly stayed inside declared modules |
-| **Counterfactual monolith precision** | `SE-1` control | **17.2%** (`5 / 29` pairs) | Replaying the exact same Git history with one `monolith_backend` collapses precision by **5.4&times;** |
-| **Touch Gini (file contention)** | `H4` / `H8` | **0.162** | Low contention; no "god file" bottlenecking parallel agents |
-| **300-line cap & cycle compliance** | `H8` / `SE-16` | **100%** (`14 / 14` files, median `64` LOC, max `298` LOC, `0` cycles) | Structure did not erode across 5 cycles |
-| **Early resource refusals** | `H4` / `SE-13` | **1** (exit code `3`) | Blocked out-of-scope edit *before* any Git conflict |
-| **Unscripted check catches** | `SE-12` / `SE-13` | **2** (`api-http` Postgres race; `storage-v2-pg` key-length check) | `verified` finish policy physically prevented premature card closure |
-| **Logged trunk breaks (`ci.break.v1`)** | `H6` / `CI-BREAK-1` | **1** (`main_broken` — concurrent double-spend) | Forced `STORE-4` hypothesis revision + permanent concurrency test |
-| **Overstated pass corrections** | `SE-12` | **1** (`bb check correct`) | Atomically reopened `reporting-trial-balance` |
-| **Cross-agent checkpoint handoffs** | `H9` / `SE-17` | **1** (`codex` &rarr; `claude`) | Restored cleanly with zero discarded draft work |
-| **Apoptosis pruning (`PURGE-1`)** | `SE-14` / `PURGE-1` | **&minus;3 files, &minus;53 LOC, &minus;1 redundant test** | Zero drop in contract or Postgres guarantees |
+We traced the leak 2 tiers down to the Level-4 leaf node `treasury-fx/pricer/spread/conservation`:
+1. Tightened `src/treasury-fx/contract.ts` with **`Clause: FX-3`** (`targetMerchantCents + targetFeeCents === targetGrossCents` and `residualCents === 0` for all inputs).
+2. Fixed `src/treasury-fx/pricer.ts` to derive `targetMerchantCents = gross - targetFeeCents` (`8aa8cf9`).
+3. **Pushed the regression test down 2 tiers** into `tests/contract/treasury-fx.contract.test.ts` as a 200-case `(price × bps)` conservation proof that runs in **`0.30 ms`**!
+4. Re-ran Tier-5 three-way reconciliation (`be3432c`) → **`driftCents === 0`, `balanced === true`**.
 
-> **Honest measurement gaps (what Git & `bb` do *not* claim to prove):** Refused CLI commands produce exit code `3` rather than board commits (so `H4` refusal counts require harness logging). Agent token spend is outside the Git protocol. Studio Observatory explicitly marks unobservable categories as **Unmeasured** rather than fabricating scores.
+### Event B: Negative Case — Deep Tier-3 Concurrency Refactor with Zero Upper-Tier Ripple
 
----
+Right after the break, `codex-pg` performed a high-risk PostgreSQL concurrency refactor deep inside Tier 3 (`treasury-payout-rail/dispatcher.ts`, `3488742`): replacing naive `SELECT` + loop `UPDATE` with an atomic CTE using PostgreSQL **`FOR UPDATE SKIP LOCKED`**, verified by 4 concurrent dispatchers claiming 6 queued payouts with exact-once delivery (`all.length === 6`, `uniqueIds.size === 6`).
 
-## Ten Field Events That Tell the Real Story
+- **Files changed in Tiers 4, 5, and 6 (`domain`, `billing-subscriptions`, `reporting`, `reporting-reconciliation`, `api`, `api-webhooks`):** **0**.
+- **Tests passing on first run:** **30/30**.
 
-### Event 1 — Concurrent Interface Requests & Delegation While Consumers Keep Working (`SE-2`, `SE-10`)
+### Event C: Observed Negative Proof of Both Import-DAG & Operational SQL-Table Gates
 
-In Cycle 2, two independent consumers needed `LedgerStore` changes **at the exact same moment**:
-
-- **`claude`** (`domain-holds`) sent `surface.request` asking for two-phase authorization holds (`placeHold`, `captureHold`, `releaseHold`) plus `hold_not_found` and `hold_already_settled` error variants.
-- **`codex`** (`reporting-window`) sent `surface.request` asking for `listEntriesByWindow(accountId, fromIso, toIso)` ordered deterministically by `seq ASC`.
-
-Without explicit contract ownership, both agents would have edited `src/contracts/ledger-store.ts` in conflicting ways. Instead:
-
-1. Contract holder **`agy`** acquired the separate `contract contracts` resource on `contracts-v2` and reviewed *both* requests in a single `surface.review` board message.
-2. `agy` published the unified **LedgerStore v2 contract** alongside an updated **`MemoryLedgerStore` projection** — immediately unblocking both `claude` and `codex` (`surface.adopt`).
-3. Meanwhile, `agy` delegated the heavy PostgreSQL implementation card (`storage-v2-pg`, including migration `002_holds.sql`) to a newly registered helper agent **`codex-pg`**.
-
-Result: `claude` built two-phase billing holds and `codex` built windowed audit statements **in parallel while `codex-pg` was still writing Postgres SQL** — zero waiting, zero last-writer-wins collisions, and both consumers verified against the real Postgres provider (`surface.publish`) before closing their cards.
-
----
-
-### Event 2 — When Trunk Breaks Because of a Broken Logical Promise (`CI-BREAK-1`, `SE-FEEDBACK-1`)
-
-Here is the most humbling moment of the study.
-
-By the end of Cycle 2, `PgLedgerStore` and `MemoryLedgerStore` passed `tsc --strict`, passed `check-boundaries`, and passed **all 13 sequential unit, contract, and HTTP integration tests**. Everything looked production-ready.
-
-Then, in Cycle 3, we wrote one adversarial concurrency test (`STORE-4`): fund a customer account with **$100 (`10,000` cents)** and fire **five simultaneous `$80` debits** via `Promise.all`. At most one debit may succeed; the balance must never drop below zero.
-
-It **exploded immediately**:
+To satisfy `surface-policy §6` (*every claimed gate needs an observed negative case*), we planted a probe file inside Tier-4 `billing-subscriptions` that both illegally imported Tier-2 `storage` and queried the `holds` table in raw SQL:
 
 ```text
-✖ STORE-4 (logical promise): 5 concurrent $80 debits against $100 allow at most 1 success
-  AssertionError: expected exactly 1 debit to succeed, got 5 (final balance=-30000)
+SE-5 violation: src/billing-subscriptions/_probe_illegal.ts (billing-subscriptions)
+  illegally imports storage (../storage/pg-ledger-store.js)
+Operational SQL crossing violation: src/billing-subscriptions/_probe_illegal.ts
+  (billing-subscriptions) queries table "holds" owned by "storage"
+DOUBLE_PROBE_EXIT=1
 ```
 
-We had uncovered a genuine double-spend bug in **both** implementations:
-- `MemoryLedgerStore.postTransfer` had an `await` suspension point between checking `availableBalance` and committing entries, so all five promises read `$100` on the same microtask tick and drove the account to **`-$300`**!
-- `PgLedgerStore.postTransfer` ran an unlocked `SELECT` under Postgres's default `READ COMMITTED` isolation — a classic check-then-act race under concurrent connections.
+Both the static TypeScript crossing and the non-import PostgreSQL table crossing were caught in one command.
 
-Instead of quietly sweeping the break under the rug, we logged it durably on the board:
+---
 
-```sh
-bb ci break ledger main_broken storage-concurrency codex 2b802f14c8 \
-  "Unlocked SELECT in PgLedgerStore allowed concurrent double-spend on allowNegative=false account; revising STORE-2/LEDGER-1 hypothesis to require canonical ORDER BY id FOR UPDATE locking (Clause: STORE-4)"
+## 8. Cycle 10: `bb check correct` on Audit Tampering & Whole-Surface Apoptosis
+
+### Atomic Evidence Retraction (`AUDIT-2`)
+During a security review of Tier-2 `compliance/audit/hash-chain/verifier`, `agy` spotted that `verifyAuditChain()` checked `prev_hash` and `entry_hash` links, **but did not reject a sequence gap or deleted head row**. `agy` ran:
+
+```bash
+bb check correct ledger agy dc74de72623a0cfb3f1f7b983d1a2074 failed \
+  "AUDIT-2 gap: verifyAuditChain did not reject non-contiguous seq or deleted head rows"
 ```
 
-We then revised the storage hypothesis (`Clause: STORE-4`, `Supersedes: STORE-2`):
-- **In Postgres:** Lock involved accounts in canonical sorted order (`SELECT ... FROM accounts WHERE id = ANY($1::text[]) ORDER BY id ASC FOR UPDATE`) — serializing debits/holds *and* preventing AB/BA deadlocks.
-- **In `MemoryLedgerStore`:** Perform balance checks synchronously before committing.
+BotBoard **atomically reopened `compliance-v1`** (`reopened: true`), `claude-sec` reclaimed it, enforced strict contiguous `seq === expectedSeq` checking, added a live Postgres tamper test (`UPDATE` payload hash + `DELETE` row 1), and delivered `d9d4257`.
 
-Re-running the exact same 5-way concurrent test against both stores: **15 / 15 passed in 551 ms**.
+### Whole-Surface Apoptosis (`PURGE-1`) — and Two Real BotBoard Protocol Findings
+Once the `SKIP LOCKED` payout rail was live, the entire Tier-3 `treasury-manual-wire` module was dead weight. `agy` deleted `src/treasury-manual-wire/manual-wire.ts` and `tests/unit/manual-wire.test.ts`, removed the node from `.botboard/studio.json`, and ran `bb project configure --purge`.
 
----
+Doing whole-surface apoptosis surfaced **two genuine, valuable protocol safeguards in BotBoard**:
+1. **Cannot purge while held:** Running `bb project configure --purge` *before* `bb card finish` failed cleanly with `bb: Cannot purge held file resource: src/treasury-manual-wire/manual-wire.ts`! You must finish the deletion card first so no live attempt holds the deleted paths, and *then* run `--purge`.
+2. **Historical module tombstones:** Because BotBoard validates every historical `done` card against `project.json` on full audit replay (`state_validate.ml`), retiring an entire module empties its file list (`"treasury-manual-wire": []`) and deletes its Studio schematic node while retaining the empty module key as an audit tombstone.
 
-### Event 3 — The Negative Case: Where We *Expected* Breakage, and Nothing Broke (`SE-1`, `SE-9`)
-
-Right after fixing concurrency, `codex-pg` took on a change that normally terrifies enterprise teams: **replacing the ledger's core balance query**.
-
-In v1/v2, `getBalanceCents` scanned `SUM(delta_cents)` across `ledger_entries`. On card `storage-balance-cache`, `codex-pg` added a brand-new SQL migration (`003_balance_cache.sql`) introducing a materialized `account_balances` table updated transactionally inside every transfer, and rewrote `getBalanceCents` and `availableInTx` in `PgLedgerStore`.
-
-Conventional expectation: touching the core database schema and balance read path ripples into billing, reporting, and HTTP integration tests.
-
-**Actual measured result (commit `1fd990f`):**
-- Files changed in `domain`: **0**
-- Files changed in `reporting`: **0**
-- Files changed in `api`: **0**
-- Consumer cards opened: **0**
-- First-run full test suite against Postgres 17: **15 / 15 passed on the very first run.**
-
-Because `storage` hid every SQL detail behind `LedgerStore` (`SE-1`), a major internal database redesign was completely invisible to the rest of the system.
+After finishing `purge-manual-wire` (`2b80086`) and running `bb project configure --purge`, `bb board audit ledger claude` passed cleanly: **`302` verified events, `2` recorded `ci_breaks`, `29/29` live tests green.**
 
 ---
 
-### Event 4 — Interface Evolution: Compiled Promises vs. Logical Promises
+## 9. Cycle 11: The 3-Way Studio Observatory Counterfactual (The Scientific Payoff)
 
-Cycle 2 and Cycle 3 gave us a textbook contrast between the two kinds of promises every interface carries:
+Here is the experiment that cannot be run in a flat toy repo.
 
-| Promise Type | Concrete Example in Meridian | How It Fails | How We Verify It |
-| --- | --- | --- | --- |
-| **Compiled promise** | Adding `hold_not_found` and `hold_already_settled` to `LedgerError` union | `tsc --noEmit` failed in **0.4 s** with 16 errors across 10 files, including `src/api/http-errors.ts:3` (`TS2366` non-exhaustive `switch`) | TypeScript compiler (`strict: true`) + `check-boundaries.mjs` |
-| **Logical promise** | `STORE-4` (5 concurrent $80 debits against $100 never overdraft); `HOLD-1` (held funds block concurrent spend); `STORE-1` (debits = credits) | Compiles with **0 errors**, passes sequential unit tests, and still loses $300 under concurrency | Shared behavioral contract suite (`tests/contract/ledger-store.contract.test.ts`) executed identically against **both** `MemoryLedgerStore` and live PostgreSQL 17 |
+Using **BotBoard Studio Observatory** (`analyze_surfaces` / `--analyze --map`), we replayed the **exact same 37 source commits (52 TypeScript files, 3,318 LOC)** under **three competing architectural surface maps** — plus our pre-mitosis flat v1 snapshot at `5fba459`:
 
-A type signature alone is never a complete contract (`SE-2`). Compiled promises give you instant structural refactoring; logical promises require behavioral contract tests that treat the fake projection and the real Postgres provider as strictly substitutable (`SE-9`).
+| Metric (Same 37-Commit History at `2b80086`) | Counterfactual A: **Monolith** (1 surface) | Counterfactual B: **Traditional Horizontal 4-Tier** (`api`, `domain`, `storage`, `reporting`) | **Deeply Nested 14-Module / 6-Tier** (Actual Post-Mitosis) | Baseline: Pre-Mitosis Flat v1 (`5fba459`) |
+|---|---:|---:|---:|---:|
+| **Files / Total LOC** | 52 / 3,318 | 52 / 3,318 | **52 / 3,318** | 14 / 1,222 |
+| **Median / Max File LOC (`SE-16`)** | 58 / 298 | 58 / 298 | **58 / 298 (100% ≤ 300)** | 64 / 298 (100% ≤ 300) |
+| **Change Locality (`H3`)** | 100.0% *(trivial)* | 96.9% (`31/32`) | **96.9% (`31/32`)** | 91.7% (`11/12`) |
+| **Module Precision (co-change accuracy)** | **5.1%** (`68/1326`) | **14.3%** (`65/453`) | **87.8%** (`65/74`) — **6.1× vs 4-Tier!** | 92.3% (`12/13`) |
+| **Parallel Surface Disjointness (`W=2` agents)** | 2.8% | 47.2% | **75.0%** *(+27.8 pts)* | 57.1% |
+| **Parallel Surface Disjointness (`W=5` agents)** | **0.0%** | **25.7%** (`28.6%` prod) | **68.6%** (`77.1%` prod) — **2.7× vs 4-Tier!** | 60.0% (`80.0%` prod) |
+| **Parallel Surface Disjointness (`W=10` agents)** | **0.0%** | **10.0%** (`10.0%` prod) | **43.3%** (`50.0%` prod) — **5.0× vs 4-Tier!** | 0.0% |
+| **Total Surface Collisions (`W=5`)** | **27** (`monolith: 27`) | **15** (`domain: 10`, `storage: 3`) | **5** (`storage: 2`, `compliance: 1`, `fx: 1`, `reporting: 1`) | 3 (`storage: 2`, `reporting: 1`) |
+| **Post-Mitosis Single-Tier Ripple Containment** | — | — | **21/21 commits (`100%`) stayed in 1 tier & 1 module** | — |
+| **Median Repair Exposure Window** | 2 commits | 2 commits | **2 commits** (3 repair commits tracked) | — |
 
----
+### Three Findings Every Engineering Leader Should Notice
 
-### Event 5 — Apoptosis: File & Test Pruning (`PURGE-1`)
+1. **Naive Locality Lies — Precision and Concurrency Tell the Truth.**
+   Both the **Traditional Horizontal 4-Tier** map and the **Deeply Nested 14-Module** map achieve `96.9%` change locality (`31/32`). If you only looked at locality, you would assume a horizontal 4-tier split is enough. Yet under `W=5` concurrent agents, the horizontal 4-tier map collapses to **`14.3%` precision** and **`25.7%` surface disjointness**, piling **10 out of 15 collisions** onto the single `domain` bottleneck. Splitting into deeply nested domain surfaces boosts precision **6.1× (to `87.8%`)**, boosts `W=5` parallelism **2.7× (to `68.6%` / `77.1%` prod-only)**, boosts `W=10` prod-only parallelism **5.0× (to `50.0%`)**, and slashes `W=5` surface collisions **3× (from `15` to `5`)**.
 
-Codebases built by AI agents suffer from a predictable disease: **additive accretion**. Agents happily add v2 endpoints while leaving v1 shims and redundant mock tests alive forever.
+2. **Surface Mitosis Beat Aging (`H1`–`H4`, `SE-8`).**
+   Between Cycle 5 (`5fba459`) and Cycle 10 (`2b80086`), the codebase **nearly tripled** (`14 → 52` files, `1,222 → 3,318` LOC, `3 → 10` Postgres migrations, `5 → 14` active modules, `1 → 4` nesting levels). In most codebases, tripling size degrades parallelism and bloats files. Here, **mitosis reversed aging**: locality climbed from `91.7% → 96.9%`, `W=2` disjointness climbed `57.1% → 75.0%`, `W=10` disjointness jumped `0.0% → 43.3%`, median file size *dropped* from `64 → 58` LOC, and **21 out of 21 post-mitosis commits stayed strictly inside a single tier and single module**.
 
-BotBoard's `PURGE-1` rule enforces **one authoritative way to do a thing**. In Cycle 4 (`purge-legacy-v1`), we performed deliberate apoptosis:
-
-1. Deleted `src/domain/legacy-transfer.ts` (a dead v1 pass-through wrapper).
-2. Deleted `src/api/legacy-v1-routes.ts` (consolidated into one direct handler in `src/api/server.ts`).
-3. Deleted `tests/unit/legacy-transfer.test.ts` (a redundant unit test whose behavior was already subsumed by the real `LedgerStore` contract suite).
-4. Committed the `git rm` deletions (`5fba459`: **18 insertions, 71 deletions**) and ran **`bb project configure ledger --map .botboard/project.json --purge`** to prune the deleted paths from the board's ownership map cleanly.
-
-Result: **3 fewer files, 53 fewer lines, 1 fewer redundant test suite** — and 100% of every contract, concurrency, and HTTP guarantee remained green.
-
-*(Bonus real friction we hit: running `bb project configure --purge` **before** committing `git rm` refused with `bb: Unmapped tracked file: src/api/legacy-v1-routes.ts` — proving BotBoard protects you from accidentally unmapping live tracked files!)*
-
----
-
-### Event 6 — Fast Parallel Work on One Shared Tree with Scratch Pads (`SHARED-TREE-1`, `H4`)
-
-In Cycle 1, `codex` (`storage`), `claude` (`domain` + `reporting`), and `agy` (`api`) all held active cards **simultaneously in the exact same directory** with zero worktrees:
-
-- Unfinished drafts lived in gitignored `scratch/<agent>/` folders.
-- Only complete, compilable files were written into held paths.
-- Before committing, each agent staged its held paths and ran `bb guard ledger <agent>`.
-
-And we tested **both** failure paths live:
-1. **Early refusal (`H4`):** When `claude` attempted `bb resource acquire ledger domain-billing claude ... file src/storage/pg-ledger-store.ts`, BotBoard refused instantaneously with **exit code 3 (`bb: Resource outside permitted surface`)** before a single byte conflicted.
-2. **Unscripted real-world catch:** When `agy` ran `npm run test:all` across all modules simultaneously, Node's parallel test runner executed `ledger-store.contract.test.ts` and `api.test.ts` against the shared Postgres database at the same instant, triggering a real `pg_type_typname_nsp_index` DDL race and a spurious HTTP `404`! `bb check run` recorded `failed api-http · integration c05c93b6b0`, and **`bb card finish` refused to close the card** (`bb: Matching passed evidence required by pinned finish policy`) until card `ci-test-isolation` serialized the DB test runner (`--test-concurrency=1`).
+3. **Zero Parallel Ceremony (`SE-18`).**
+   Across 11 cycles, 5 agents, 3 model families, 300+ board events, 2 trunk breaks, and 2 evidence retractions, we never maintained an OpenSpec tree, a `docs/adr/` directory, a Jira mirror, or a stale wiki. Every behavioral specification lives in `Clause:` / `Supersedes:` commit trailers; every architectural decision lives in `Decision:` blocks and PR history; every structural map lives in `.botboard/project.json` and `.botboard/studio.json`; and every coordination fact lives in `refs/heads/botboard`.
 
 ---
 
-### Event 7 — Cross-Agent Checkpoint Handoff Across Models (`SE-17`, `H9`)
+## 10. Try It Yourself
 
-Agents crash, hit context limits, or hand off to another model constantly. In Cycle 4, **`codex` (`gpt-6`)** claimed `reporting-trial-balance`, drafted `trial-balance.draft.ts` and `notes.md` in `scratch/handoff-tb/`, and called:
+Clone [Percolation-Labs/surface-engineering-ledger-study](https://github.com/Percolation-Labs/surface-engineering-ledger-study), fetch `refs/heads/botboard`, run `bb board audit ledger claude`, start Postgres 17 with `docker compose up -d`, and run `npm run test:all`. Then launch `bb studio` to drill down through all **4 levels** of nested surfaces — from `treasury-fx` down to `treasury-fx/pricer/spread/conservation` — and inspect the exact commit and evidence history behind every box.
 
-```sh
-bb card release ledger reporting-trial-balance codex "$ATTEMPT" scratch/handoff-tb
-```
-
-BotBoard captured the scratch directory into an immutable Git tree on `refs/heads/botboard`. **`claude` (`claude-opus-4-6`)** then claimed the card, ran `bb card restore ledger reporting-trial-balance scratch/recovered-tb` (which restored the files with private `0700` permissions), wired the module, and shipped commit `048c748` without throwing away a single line of `codex`'s work.
-
----
-
-### Event 8 — Catching an Overstated Pass with `bb check correct` (`SE-11`, `SE-12`)
-
-Right after `reporting-trial-balance` finished, a review caught a subtle bug inside `computeTrialBalance`: if you passed a nonexistent account ID, it hit `if (!b.ok) continue;` and silently omitted the missing account while still reporting `balanced: true`!
-
-Instead of pretending the earlier check had never passed, `agy` demoted that exact evidence record:
-
-```sh
-bb check correct ledger agy 21571864c8ae620b1d859a3fc8d94d15 failed \
-  "computeTrialBalance silently skipped account_not_found instead of failing closed"
-```
-
-BotBoard responded with **`reopened: true`** — **atomically reopening `reporting-trial-balance` from `done` back to `open`** while keeping the original receipt intact in audit history. `claude` re-claimed the card, updated `computeTrialBalance` to fail closed with `Result<TrialBalance>` (`Clause: REPORT-4`, `Supersedes: REPORT-3`), added the negative test, ran a fresh `bb check run`, and re-finished on commit `17b761e`.
-
----
-
-### Event 9 — Git-Native Specs & Decisions Without Parallel Ceremony (`SE-18`)
-
-Run `git log` on this repository and notice what is **missing**: there is no `docs/adr/` folder, no OpenSpec YAML tree, and no `CHANGELOG-AI.md`. Instead, every commit message is a crisp specification and every major trade-off sits directly in Git:
-
-```text
-commit c70fcae550000f497e710225bb28c3af36832009
-    storage: enforce canonical FOR UPDATE row locking and atomic sync check for STORE-4
-
-    Clause: STORE-4: Concurrent debits and holds serialize per account without overdraft or deadlock.
-    Supersedes: STORE-2
-    Card: storage-concurrency
-    Agent: codex
-    Decision: Chose pessimistic row-level FOR UPDATE in canonical account-ID order over
-    SERIALIZABLE retries to avoid retry storms under hot treasury accounts.
-```
-
-Because we integrate via rebase (`CI-REBASE-1`) instead of squashing commits into oblivion, `git log --grep="Clause:"` and `git blame` give any future agent or human auditor the complete, exact specification history in milliseconds.
-
----
-
-### Event 10 — Counterfactual Surface Science with Studio Observatory (`H3`, `H8`)
-
-The most compelling proof came from running **BotBoard Studio's read-only Observatory extension** (`analyze_surfaces` and `simulate_surface_map`) against the finished repository:
-
-- Under our 5-module Surface Engineered map (`contracts`, `storage`, `domain`, `reporting`, `api`), **91.7%** of classified commits stayed local to a single module, file contention (**Touch Gini**) was just **0.162**, and declared module boundaries predicted actual co-change with **92.3% precision (`12 / 13`)**.
-- When we asked `simulate_surface_map` to replay the **exact same 18 Git commits** under a traditional flat 2-module map (`monolith_backend` + `api`), module precision collapsed from **92.3% down to 17.2% (`5 / 29`)**.
-
-And when you open `bb studio` and connect **Claude Desktop** to Studio's loopback `/mcp` endpoint, you don't even have to stare at JSON tables — you can talk through these surfaces by voice, highlight nodes and commit diffs live on the canvas, and watch parallel agents claim cards in real time.
-
----
-
-## Closing Thought
-
-Giving every AI agent a separate worktree treats symptoms — it lets agents ignore each other until merge time. Requiring agents to coordinate around **one shared Git tree**, **explicit module ownership**, **dual-tested compiled and logical contracts**, **exact-commit evidence**, and **zero parallel ceremony** forces architectural clarity *at the moment it is cheapest*.
-
-Things still break — our study caught a real Postgres test-concurrency race, a real branded-key validation error, a real `-30000` cent concurrent double-spend, and a real silent missing-account bug. The difference is **when** they broke, **how visibly** they were recorded, and **how cheaply** the system recovered and hardened itself.
-
----
-
-*Explore the repo, audit the 138-event board, or read the full Surface Engineering with OCaml book:*
-- **Case Study Repo:** https://github.com/Percolation-Labs/surface-engineering-ledger-study
-- **BotBoard & Studio Docs:** https://percolation-labs.github.io/BotBoard/
-- **Surface Engineering with OCaml (Hosted HTML Book):** https://percolation-labs.github.io/BotBoard/book/index.html
+*Learn more at [percolation-labs.github.io/BotBoard](https://percolation-labs.github.io/BotBoard/) and read the full hosted book [Learning OCaml: Surface Engineering from Functions to Infrastructure](https://percolation-labs.github.io/BotBoard/book/).*
