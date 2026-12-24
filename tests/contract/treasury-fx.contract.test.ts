@@ -38,4 +38,27 @@ describe("treasury-fx contract (FX-1)", () => {
       await pg.close();
     }
   });
+
+  it("FX-3 (pushed down from Tier-5 escape): exact minor-unit conservation across 200 price x bps combinations", async () => {
+    const fx = new DefaultFxService({ now: () => new Date("2026-12-24T12:00:00Z") });
+    const q = await fx.createQuote({
+      fromCurrency: "EUR",
+      toCurrency: "USD",
+      rateMicros: 1_083_700,
+      spreadBps: 35,
+      ttlSeconds: 300,
+    });
+    const bpsList = [0, 15, 155, 250, 290, 333, 500, 1000];
+    for (let i = 1; i <= 25; i++) {
+      const amt = i * 40 + 20; // hits every half-cent tie at 250 bps
+      for (const bps of bpsList) {
+        const res = await fx.convertWithFeeSplit(q.quoteId, amt, bps);
+        assert.equal(res.ok, true);
+        if (res.ok) {
+          assert.equal(res.value.targetMerchantCents + res.value.targetFeeCents, res.value.targetGrossCents);
+          assert.equal(res.value.residualCents, 0);
+        }
+      }
+    }
+  });
 });

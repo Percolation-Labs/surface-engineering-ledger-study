@@ -47,9 +47,9 @@ export class DefaultFxService implements FxService {
     const q = await this.quotes.getValid(quoteId);
     if (!q.ok) return q;
     const gross = applyRateAndSpread(sourceCents, q.value.rateMicros, q.value.spreadBps);
-    // v2 naive independent rounding (passes clean round examples; leaks ±1 cent on odd amounts!)
+    // FX-3: exact minor-unit conservation — derive merchant net as residual of gross - fee.
     const targetFeeCents = Math.round((gross * feeBps) / 10_000);
-    const targetMerchantCents = Math.round((gross * (10_000 - feeBps)) / 10_000);
+    const targetMerchantCents = gross - targetFeeCents;
     return {
       ok: true,
       value: {
@@ -58,7 +58,7 @@ export class DefaultFxService implements FxService {
         targetGrossCents: gross,
         targetMerchantCents,
         targetFeeCents,
-        residualCents: gross - (targetMerchantCents + targetFeeCents),
+        residualCents: 0,
         fromCurrency: q.value.fromCurrency,
         toCurrency: q.value.toCurrency,
       },

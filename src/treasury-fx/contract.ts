@@ -2,8 +2,14 @@ import type { CurrencyCode, Result } from "../contracts/types.js";
 import type { EnterpriseError, FxConversion, FxQuote, QuoteId } from "../contracts/enterprise-types.js";
 
 /**
- * Tier 3 Foreign Exchange Engine Surface (v2: FX-1, FX-2).
+ * Tier 3 Foreign Exchange Engine Surface (v3: FX-1, FX-2, FX-3).
  * Owns table: fx_quotes.
+ *
+ * Logical promises:
+ * - FX-1: Expired quotes fail closed (quote_expired).
+ * - FX-2: convertWithFeeSplit returns targetGrossCents, targetMerchantCents, targetFeeCents.
+ * - FX-3 (added after Tier-5 reconciliation escape): Exact minor-unit conservation —
+ *   targetMerchantCents + targetFeeCents === targetGrossCents and residualCents === 0 for all inputs.
  */
 export interface CreateQuoteInput {
   readonly fromCurrency: CurrencyCode;
