@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"985218e453f178ff639b70e402a452e2","expected_board":"894a5a68d0d8beff3182482892b7c3cfb4627241","observed_at":1798119995,"request":{"args":["claim","ledger","recon-three-way-v1","codex-pg"],"attached":[]}}
+{"format":0,"event_kind":"card.claimed","operation_id":"155825a64fd93d7141f84ac00decf8be","expected_board":"9ec5c059844ec0d22ea6ef46062a767e8ae48d41","observed_at":1798119995,"request":{"args":["claim","ledger","api-auth-v1","agy"],"attached":[]}}
