@@ -2,117 +2,429 @@
   "format": 1,
   "nodes": [
     {
-      "id": "contracts/core",
-      "module": "contracts",
-      "parent": "contracts",
-      "name": "Domain Contracts",
-      "summary": "Branded types, LedgerError union, LedgerStore & service interfaces",
-      "files": [
-        "src/contracts/types.ts",
-        "src/contracts/ledger-store.ts",
-        "src/contracts/services.ts"
-      ],
+      "id": "contracts",
+      "name": "Tier 0 · Kernel & Contracts",
+      "summary": "Pure branded domain types, clock capability, and discriminated error unions",
       "interfaces": [
         "src/contracts/types.ts",
         "src/contracts/ledger-store.ts",
-        "src/contracts/services.ts"
+        "src/contracts/services.ts",
+        "src/contracts/enterprise-types.ts"
       ],
-      "checks": ["typecheck", "boundaries"],
-      "clauses": ["STORE-1", "STORE-2", "LEDGER-1"]
+      "clauses": ["LEDGER-1", "STORE-1", "STORE-2", "STORE-4"]
     },
     {
-      "id": "storage/pg",
-      "module": "storage",
+      "id": "contracts/types",
+      "parent": "contracts",
+      "name": "Core Value Types",
+      "summary": "Branded AccountId, IdempotencyKey, CurrencyCode, and LedgerError",
+      "files": ["src/contracts/types.ts"],
+      "interfaces": ["src/contracts/types.ts"]
+    },
+    {
+      "id": "contracts/enterprise",
+      "parent": "contracts",
+      "name": "Enterprise Kernel Types",
+      "summary": "FX quotes, payout outbox, settlement batches, audit chain, and reconciliation types",
+      "files": ["src/contracts/enterprise-types.ts"],
+      "interfaces": ["src/contracts/enterprise-types.ts"]
+    },
+    {
+      "id": "infra-pg",
+      "name": "Tier 1 · PostgreSQL Infrastructure",
+      "summary": "Pool, transaction runner, advisory locks, and ordered migration engine",
+      "interfaces": ["src/infra-pg/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["PG-LOCK-1", "PG-MIG-1"]
+    },
+    {
+      "id": "infra-pg/pool",
+      "parent": "infra-pg",
+      "name": "Connection Pool & Tx Runner",
+      "summary": "Scoped PostgreSQL transaction lifecycle",
+      "files": ["src/infra-pg/pool.ts", "src/infra-pg/contract.ts"],
+      "interfaces": ["src/infra-pg/contract.ts"]
+    },
+    {
+      "id": "infra-pg/locks",
+      "parent": "infra-pg",
+      "name": "Concurrency & Locks",
+      "summary": "Session/transaction advisory locking for cross-service serialization",
+      "files": ["src/infra-pg/locks.ts"]
+    },
+    {
+      "id": "infra-pg/locks/advisory",
+      "parent": "infra-pg/locks",
+      "name": "Deterministic Advisory Locks",
+      "summary": "Hash-keyed pg_advisory_xact_lock preventing multi-worker races",
+      "files": ["src/infra-pg/locks.ts"],
+      "clauses": ["PG-LOCK-1"]
+    },
+    {
+      "id": "infra-pg/migrations",
+      "parent": "infra-pg",
+      "name": "Migration Runner",
+      "summary": "Ordered SQL migration runner tracked in schema_migrations",
+      "files": ["src/infra-pg/migrations.ts"],
+      "clauses": ["PG-MIG-1"]
+    },
+    {
+      "id": "storage",
+      "name": "Tier 2 · Double-Entry Ledger Store",
+      "summary": "Immutable postings, materialized balance cache, and Postgres/Memory adapters",
+      "interfaces": ["src/storage/pg-ledger-store.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["STORE-1", "STORE-2", "STORE-4"]
+    },
+    {
+      "id": "storage/journal",
       "parent": "storage",
-      "name": "PostgreSQL Store",
-      "summary": "ACID double-entry ledger, SQL migrations, and in-memory projection",
-      "files": [
-        "src/storage/migrations/001_init.sql",
-        "src/storage/migrations/002_holds.sql",
-        "src/storage/migrations/003_balance_cache.sql",
-        "src/storage/pg-ledger-store.ts",
-        "src/storage/memory-ledger-store.ts",
-        "tests/contract/ledger-store.contract.test.ts"
-      ],
-      "checks": ["contract-pg", "contract-memory", "contract-concurrency"],
-      "clauses": ["STORE-1", "STORE-4", "STORE-5", "HOLD-1", "HOLD-2"]
+      "name": "Double-Entry Journal",
+      "summary": "Balanced debit/credit postings with idempotency ledger",
+      "files": ["src/storage/migrations/001_init.sql", "src/storage/pg-ledger-store.ts"]
     },
     {
-      "id": "domain/billing",
-      "module": "domain",
+      "id": "storage/accounts",
+      "parent": "storage",
+      "name": "Account Balances",
+      "summary": "Account registry and cached balance projection",
+      "files": ["src/storage/migrations/003_balance_cache.sql", "src/storage/pg-ledger-store.ts"]
+    },
+    {
+      "id": "storage/accounts/balance-cache",
+      "parent": "storage/accounts",
+      "name": "Materialized Balance Cache",
+      "summary": "O(1) row-locked balance cache hidden behind LedgerStore",
+      "files": ["src/storage/migrations/003_balance_cache.sql", "src/storage/pg-ledger-store.ts"]
+    },
+    {
+      "id": "ledger-holds",
+      "name": "Tier 2 · Authorization Holds",
+      "summary": "Hold reservation, partial capture, and expiry sweeping",
+      "interfaces": ["src/ledger-holds/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["HOLD-1", "HOLD-2", "HOLD-3"]
+    },
+    {
+      "id": "ledger-holds/allocator",
+      "parent": "ledger-holds",
+      "name": "Hold Allocator",
+      "summary": "Encapsulates hold reservation and capture semantics",
+      "files": ["src/ledger-holds/allocator.ts", "src/ledger-holds/contract.ts"],
+      "interfaces": ["src/ledger-holds/contract.ts"]
+    },
+    {
+      "id": "ledger-holds/allocator/fifo",
+      "parent": "ledger-holds/allocator",
+      "name": "FIFO Hold Policy",
+      "summary": "Ordered hold accounting with audit event persistence",
+      "files": ["src/ledger-holds/allocator.ts", "src/ledger-holds/migrations/004_hold_events.sql"]
+    },
+    {
+      "id": "ledger-holds/allocator/fifo/partial-capture",
+      "parent": "ledger-holds/allocator/fifo",
+      "name": "Partial Capture & Remainder Release",
+      "summary": "Depth-4 policy: capture <= hold amount and atomically release unused remainder",
+      "files": ["src/ledger-holds/allocator.ts"],
+      "clauses": ["HOLD-3"]
+    },
+    {
+      "id": "ledger-holds/sweeper",
+      "parent": "ledger-holds",
+      "name": "Hold Expiry Sweeper",
+      "summary": "Reclaims stale open authorizations past TTL",
+      "files": ["src/ledger-holds/sweeper.ts"]
+    },
+    {
+      "id": "compliance",
+      "name": "Tier 2 · Compliance & Audit Aspect",
+      "summary": "Sanctions screening, rolling velocity limits, and tamper-evident SHA-256 audit chain",
+      "interfaces": ["src/compliance/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["COMP-1", "AUDIT-1", "AUDIT-2"]
+    },
+    {
+      "id": "compliance/screening",
+      "parent": "compliance",
+      "name": "Sanctions Screening",
+      "summary": "Deterministic entity and jurisdiction watchlist policy",
+      "files": ["src/compliance/screening.ts"],
+      "clauses": ["COMP-1"]
+    },
+    {
+      "id": "compliance/limits",
+      "parent": "compliance",
+      "name": "Velocity Limits",
+      "summary": "Per-account rolling exposure caps",
+      "files": ["src/compliance/limits.ts", "src/compliance/migrations/005_compliance.sql"]
+    },
+    {
+      "id": "compliance/audit",
+      "parent": "compliance",
+      "name": "Audit Aspect",
+      "summary": "Explicit cross-cutting compliance audit capability",
+      "files": ["src/compliance/audit-chain.ts", "src/compliance/migrations/005_compliance.sql"]
+    },
+    {
+      "id": "compliance/audit/hash-chain",
+      "parent": "compliance/audit",
+      "name": "SHA-256 Hash Chain",
+      "summary": "Append-only chained audit entries linked by prev_hash",
+      "files": ["src/compliance/audit-chain.ts"],
+      "clauses": ["AUDIT-1"]
+    },
+    {
+      "id": "compliance/audit/hash-chain/verifier",
+      "parent": "compliance/audit/hash-chain",
+      "name": "Fail-Closed Chain Verifier",
+      "summary": "Depth-4 verifier rejecting gaps, reorders, or mutated payload hashes",
+      "files": ["src/compliance/audit-chain.ts"],
+      "clauses": ["AUDIT-2"]
+    },
+    {
+      "id": "treasury-fx",
+      "name": "Tier 3 · Foreign Exchange Engine",
+      "summary": "Locked FX quotes, spread pricing, and exact minor-unit conservation",
+      "interfaces": ["src/treasury-fx/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["FX-1", "FX-2", "FX-3"]
+    },
+    {
+      "id": "treasury-fx/quotes",
+      "parent": "treasury-fx",
+      "name": "Quote Store & Staleness Guard",
+      "summary": "Postgres-backed FX quotes with clock-enforced expiry",
+      "files": ["src/treasury-fx/quotes.ts", "src/treasury-fx/migrations/006_fx.sql"],
+      "clauses": ["FX-1"]
+    },
+    {
+      "id": "treasury-fx/pricer",
+      "parent": "treasury-fx",
+      "name": "FX Pricer",
+      "summary": "Converts minor units and splits merchant/platform amounts",
+      "files": ["src/treasury-fx/pricer.ts"]
+    },
+    {
+      "id": "treasury-fx/pricer/spread",
+      "parent": "treasury-fx/pricer",
+      "name": "Spread & Fee Calculator",
+      "summary": "Applies basis-point spread and platform fees",
+      "files": ["src/treasury-fx/pricer.ts"],
+      "clauses": ["FX-2"]
+    },
+    {
+      "id": "treasury-fx/pricer/spread/conservation",
+      "parent": "treasury-fx/pricer/spread",
+      "name": "Minor-Unit Conservation Proof",
+      "summary": "Depth-4 invariant: merchant + fee === gross with zero rounding leakage",
+      "files": ["src/treasury-fx/pricer.ts"],
+      "clauses": ["FX-3"]
+    },
+    {
+      "id": "treasury-payout-rail",
+      "name": "Tier 3 · Payout Rail & Outbox",
+      "summary": "Transactional bank payout outbox and concurrent SKIP LOCKED dispatcher",
+      "interfaces": ["src/treasury-payout-rail/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["RAIL-1", "RAIL-2"]
+    },
+    {
+      "id": "treasury-payout-rail/outbox",
+      "parent": "treasury-payout-rail",
+      "name": "Transactional Outbox",
+      "summary": "Idempotent bank payout order ledger in PostgreSQL",
+      "files": ["src/treasury-payout-rail/outbox.ts", "src/treasury-payout-rail/migrations/007_payouts.sql"]
+    },
+    {
+      "id": "treasury-payout-rail/outbox/state-machine",
+      "parent": "treasury-payout-rail/outbox",
+      "name": "Outbox State Machine",
+      "summary": "Validates queued -> dispatched -> confirmed|failed transitions",
+      "files": ["src/treasury-payout-rail/outbox.ts"],
+      "clauses": ["RAIL-1"]
+    },
+    {
+      "id": "treasury-payout-rail/dispatcher",
+      "parent": "treasury-payout-rail",
+      "name": "Concurrent Dispatcher",
+      "summary": "Polls queued payouts using FOR UPDATE SKIP LOCKED + advisory batch lock",
+      "files": ["src/treasury-payout-rail/dispatcher.ts"],
+      "clauses": ["RAIL-2"]
+    },
+    {
+      "id": "treasury-manual-wire",
+      "name": "Tier 3 · Legacy Manual Wire (Deprecated)",
+      "summary": "Temporary CSV batch wire exporter slated for whole-surface apoptosis",
+      "files": ["src/treasury-manual-wire/manual-wire.ts"]
+    },
+    {
+      "id": "treasury-settlement",
+      "name": "Tier 3 · Settlement Facade",
+      "summary": "Coordinates compliance, hold capture, FX conversion, and payout outbox",
+      "interfaces": ["src/treasury-settlement/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["SETTLE-1", "SETTLE-2"]
+    },
+    {
+      "id": "treasury-settlement/coordinator",
+      "parent": "treasury-settlement",
+      "name": "Settlement Coordinator",
+      "summary": "Absorbs multi-surface FX and partial-capture upgrades from upper tiers",
+      "files": ["src/treasury-settlement/coordinator.ts", "src/treasury-settlement/migrations/008_settlements.sql"]
+    },
+    {
+      "id": "domain",
+      "name": "Tier 4 · Billing & Tax Invoices",
+      "summary": "Invoice settlement, jurisdiction tax calculation, and hold authorization",
+      "interfaces": ["src/domain/billing-service.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["BILL-1", "TAX-1"]
+    },
+    {
+      "id": "domain/tax",
       "parent": "domain",
-      "name": "Billing & Settlement",
-      "summary": "Pure invoice settlement and fee calculation depending only on contracts",
-      "files": [
-        "src/domain/billing-service.ts",
-        "tests/unit/billing.test.ts"
-      ],
-      "checks": ["unit"],
-      "clauses": ["LEDGER-1"]
+      "name": "Jurisdiction Tax Engine",
+      "summary": "Deterministic US/EU/UK tax computation",
+      "files": ["src/domain/tax-engine.ts"],
+      "clauses": ["TAX-1"]
     },
     {
-      "id": "reporting/statements",
-      "module": "reporting",
-      "parent": "reporting",
-      "name": "Reporting & Statements",
-      "summary": "Account statements and compliance rollups over LedgerStore",
-      "files": [
-        "src/reporting/reporting-service.ts",
-        "src/reporting/trial-balance.ts",
-        "tests/unit/reporting.test.ts"
-      ],
-      "checks": ["unit"],
+      "id": "domain/invoices",
+      "parent": "domain",
+      "name": "Invoice Lifecycle",
+      "summary": "Invoice authorization, capture, and ledger settlement",
+      "files": ["src/domain/billing-service.ts", "src/domain/migrations/009_billing.sql"]
+    },
+    {
+      "id": "billing-subscriptions",
+      "name": "Tier 4 · Recurring Subscriptions",
+      "summary": "Recurring schedules, mid-cycle proration, and dunning isolated behind domain",
+      "interfaces": ["src/billing-subscriptions/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["SUB-1", "SUB-2"]
+    },
+    {
+      "id": "billing-subscriptions/proration",
+      "parent": "billing-subscriptions",
+      "name": "Proration Engine",
+      "summary": "Exact integer day-ratio proration",
+      "files": ["src/billing-subscriptions/proration.ts"],
+      "clauses": ["SUB-1"]
+    },
+    {
+      "id": "billing-subscriptions/dunning",
+      "parent": "billing-subscriptions",
+      "name": "Subscription Dunning",
+      "summary": "Automatic past_due escalation after failed billing cycles",
+      "files": ["src/billing-subscriptions/service.ts", "src/billing-subscriptions/migrations/010_subscriptions.sql"],
+      "clauses": ["SUB-2"]
+    },
+    {
+      "id": "reporting",
+      "name": "Tier 5 · Statements & Trial Balance",
+      "summary": "Windowed account statements and fail-closed zero-sum trial balance",
+      "checks": ["full-suite"],
       "clauses": ["REPORT-1", "REPORT-2", "REPORT-4"]
     },
     {
-      "id": "api/http",
-      "module": "api",
+      "id": "reporting-reconciliation",
+      "name": "Tier 5 · Three-Way Reconciliation",
+      "summary": "Cross-checks ledger postings, settlement batches, and payout outbox",
+      "interfaces": ["src/reporting-reconciliation/contract.ts"],
+      "checks": ["full-suite"],
+      "clauses": ["RECON-1"]
+    },
+    {
+      "id": "reporting-reconciliation/three-way",
+      "parent": "reporting-reconciliation",
+      "name": "Three-Way Matcher",
+      "summary": "Aggregates ledger, settlement, and payout totals per currency",
+      "files": ["src/reporting-reconciliation/three-way.ts"]
+    },
+    {
+      "id": "reporting-reconciliation/three-way/fx-variance",
+      "parent": "reporting-reconciliation/three-way",
+      "name": "FX Rounding Variance Detector",
+      "summary": "Catches transitive rounding drift escaping lower tiers",
+      "files": ["src/reporting-reconciliation/three-way.ts"]
+    },
+    {
+      "id": "reporting-reconciliation/three-way/fx-variance/zero-drift-proof",
+      "parent": "reporting-reconciliation/three-way/fx-variance",
+      "name": "Zero-Drift Conservation Gate",
+      "summary": "Depth-4 reconciliation assertion: driftCents === 0",
+      "files": ["src/reporting-reconciliation/three-way.ts"],
+      "clauses": ["RECON-1"]
+    },
+    {
+      "id": "api",
+      "name": "Tier 6 · HTTP REST Gateway",
+      "summary": "RBAC auth, REST routes, and exhaustive typed HTTP error mapping",
+      "checks": ["full-suite"],
+      "clauses": ["API-1", "AUTH-1"]
+    },
+    {
+      "id": "api/auth",
       "parent": "api",
-      "name": "HTTP Presentation Tier",
-      "summary": "REST endpoints mapping headers and JSON payloads to domain services",
-      "files": [
-        "src/api/server.ts",
-        "src/api/http-errors.ts",
-        "tests/integration/api.test.ts"
-      ],
-      "checks": ["integration"]
+      "name": "RBAC Auth Middleware",
+      "summary": "Role-scoped operator/merchant request authorization",
+      "files": ["src/api/auth.ts"],
+      "clauses": ["AUTH-1"]
+    },
+    {
+      "id": "api/routes",
+      "parent": "api",
+      "name": "REST Route Dispatcher",
+      "summary": "Routes HTTP traffic strictly through Tier 3-5 facades",
+      "files": ["src/api/server.ts", "src/api/http-errors.ts"]
+    },
+    {
+      "id": "api-webhooks",
+      "name": "Tier 6 · Bank Webhook Ingress",
+      "summary": "HMAC-SHA256 verified bank confirmation callbacks to settlement facade",
+      "checks": ["full-suite"],
+      "clauses": ["WEBHOOK-1"]
+    },
+    {
+      "id": "api-webhooks/verifier",
+      "parent": "api-webhooks",
+      "name": "HMAC-SHA256 Verifier",
+      "summary": "Constant-time signature verification on raw webhook payloads",
+      "files": ["src/api-webhooks/verifier.ts"],
+      "clauses": ["WEBHOOK-1"]
+    },
+    {
+      "id": "api-webhooks/payout-handler",
+      "parent": "api-webhooks",
+      "name": "Payout Confirmation Handler",
+      "summary": "Confirms settlement batches via treasury-settlement facade only",
+      "files": ["src/api-webhooks/payout-handler.ts"]
     }
   ],
   "edges": [
-    {
-      "id": "storage-contracts",
-      "from": "storage/pg",
-      "to": "contracts/core",
-      "name": "Implements LedgerStore",
-      "checks": ["typecheck", "contract-pg"]
-    },
-    {
-      "id": "domain-contracts",
-      "from": "domain/billing",
-      "to": "contracts/core",
-      "name": "Depends on LedgerStore",
-      "checks": ["typecheck", "boundaries"]
-    },
-    {
-      "id": "reporting-contracts",
-      "from": "reporting/statements",
-      "to": "contracts/core",
-      "name": "Reads LedgerStore",
-      "checks": ["typecheck", "boundaries"]
-    },
-    {
-      "id": "api-domain",
-      "from": "api/http",
-      "to": "domain/billing",
-      "name": "Invokes BillingService",
-      "checks": ["integration"]
-    },
-    {
-      "id": "api-reporting",
-      "from": "api/http",
-      "to": "reporting/statements",
-      "name": "Invokes ReportingService",
-      "checks": ["integration"]
-    }
+    { "id": "e-pg-contracts", "from": "infra-pg", "to": "contracts", "name": "Kernel types" },
+    { "id": "e-storage-pg", "from": "storage", "to": "infra-pg", "name": "Tx & migrations" },
+    { "id": "e-holds-storage", "from": "ledger-holds", "to": "storage", "name": "LedgerStore postings" },
+    { "id": "e-holds-pg", "from": "ledger-holds", "to": "infra-pg", "name": "Advisory locks" },
+    { "id": "e-comp-pg", "from": "compliance", "to": "infra-pg", "name": "Limits & audit_chain SQL" },
+    { "id": "e-fx-pg", "from": "treasury-fx", "to": "infra-pg", "name": "fx_quotes SQL" },
+    { "id": "e-rail-pg", "from": "treasury-payout-rail", "to": "infra-pg", "name": "SKIP LOCKED outbox" },
+    { "id": "e-settle-holds", "from": "treasury-settlement", "to": "ledger-holds", "name": "Partial hold capture" },
+    { "id": "e-settle-fx", "from": "treasury-settlement", "to": "treasury-fx", "name": "Locked FX conversion" },
+    { "id": "e-settle-rail", "from": "treasury-settlement", "to": "treasury-payout-rail", "name": "Enqueue payout outbox" },
+    { "id": "e-settle-comp", "from": "treasury-settlement", "to": "compliance", "name": "Screen & append audit" },
+    { "id": "e-domain-comp", "from": "domain", "to": "compliance", "name": "Velocity & sanctions check" },
+    { "id": "e-domain-settle", "from": "domain", "to": "treasury-settlement", "name": "Cross-currency settle" },
+    { "id": "e-sub-domain", "from": "billing-subscriptions", "to": "domain", "name": "Invoice generation (encapsulated)" },
+    { "id": "e-rep-contracts", "from": "reporting", "to": "contracts", "name": "Read-only LedgerStore" },
+    { "id": "e-recon-settle", "from": "reporting-reconciliation", "to": "treasury-settlement", "name": "Batch totals" },
+    { "id": "e-recon-rail", "from": "reporting-reconciliation", "to": "treasury-payout-rail", "name": "Outbox totals" },
+    { "id": "e-recon-storage", "from": "reporting-reconciliation", "to": "storage", "name": "Ledger net totals" },
+    { "id": "e-api-domain", "from": "api", "to": "domain", "name": "Invoice HTTP routes" },
+    { "id": "e-api-sub", "from": "api", "to": "billing-subscriptions", "name": "Subscription HTTP routes" },
+    { "id": "e-api-settle", "from": "api", "to": "treasury-settlement", "name": "Settlement HTTP routes" },
+    { "id": "e-api-recon", "from": "api", "to": "reporting-reconciliation", "name": "Reconciliation HTTP routes" },
+    { "id": "e-wh-settle", "from": "api-webhooks", "to": "treasury-settlement", "name": "Confirm rail payout" },
+    { "id": "e-wh-comp", "from": "api-webhooks", "to": "compliance", "name": "Record webhook audit" }
   ]
 }
