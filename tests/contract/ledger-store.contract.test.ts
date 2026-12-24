@@ -90,6 +90,33 @@ function runLedgerContractSuite(label: string, makeStore: () => Promise<LedgerSt
       assert.equal(rows.length, 2);
       assert.ok((rows[0]?.seq ?? 0) < (rows[1]?.seq ?? 0));
     });
+
+    it("STORE-4 (logical promise): 5 concurrent $80 debits against $100 allow at most 1 success and never go negative", async () => {
+      const store = await makeStore();
+      const t = asAccountId("treasury");
+      const c = asAccountId("cust_race");
+      const m = asAccountId("merch_race");
+      await store.createAccount({ id: t, name: "Treasury", currency: "USD", allowNegative: true });
+      await store.createAccount({ id: c, name: "Customer Race", currency: "USD", allowNegative: false });
+      await store.createAccount({ id: m, name: "Merchant Race", currency: "USD", allowNegative: false });
+      await store.postTransfer({
+        idempotencyKey: asIdempotencyKey("race-seed-1"),
+        fromAccount: t, toAccount: c, amountCents: 10_000, currency: "USD", memo: "seed $100",
+      });
+
+      const results = await Promise.all(
+        [1, 2, 3, 4, 5].map((i) =>
+          store.postTransfer({
+            idempotencyKey: asIdempotencyKey(`race-debit-${i}`),
+            fromAccount: c, toAccount: m, amountCents: 8000, currency: "USD", memo: `concurrent ${i}`,
+          }),
+        ),
+      );
+      const successes = results.filter((r) => r.ok).length;
+      const bal = await store.getBalanceCents(c);
+      assert.equal(successes, 1, `expected exactly 1 debit to succeed, got ${successes} (final balance=${bal.ok ? bal.value : "err"})`);
+      assert.equal(bal.ok && bal.value, 2000);
+    });
   });
 }
 

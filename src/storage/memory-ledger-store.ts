@@ -31,21 +31,28 @@ export class MemoryLedgerStore implements LedgerStore {
     return this.accounts.get(id) ?? null;
   }
 
-  async getBalanceCents(id: AccountId): Promise<Result<number>> {
-    if (!this.accounts.has(id)) return { ok: false, error: { kind: "account_not_found", accountId: id } };
+  private balanceSync(id: string): number {
     let sum = 0;
     for (const e of this.entries) if (e.accountId === id) sum += e.deltaCents;
-    return { ok: true, value: sum };
+    return sum;
   }
 
-  async getAvailableBalanceCents(id: AccountId): Promise<Result<number>> {
-    const posted = await this.getBalanceCents(id);
-    if (!posted.ok) return posted;
+  private availableSync(id: string): number {
     let openHolds = 0;
     for (const h of this.holds.values()) {
       if (h.accountId === id && h.status === "open") openHolds += h.amountCents;
     }
-    return { ok: true, value: posted.value - openHolds };
+    return this.balanceSync(id) - openHolds;
+  }
+
+  async getBalanceCents(id: AccountId): Promise<Result<number>> {
+    if (!this.accounts.has(id)) return { ok: false, error: { kind: "account_not_found", accountId: id } };
+    return { ok: true, value: this.balanceSync(id) };
+  }
+
+  async getAvailableBalanceCents(id: AccountId): Promise<Result<number>> {
+    if (!this.accounts.has(id)) return { ok: false, error: { kind: "account_not_found", accountId: id } };
+    return { ok: true, value: this.availableSync(id) };
   }
 
   async postTransfer(req: TransferRequest): Promise<Result<TransferReceipt>> {
@@ -75,12 +82,11 @@ export class MemoryLedgerStore implements LedgerStore {
     if (to.currency !== req.currency) {
       return { ok: false, error: { kind: "currency_mismatch", expected: to.currency, actual: req.currency } };
     }
-    const avail = await this.getAvailableBalanceCents(req.fromAccount);
-    if (!avail.ok) return avail;
-    if (!from.allowNegative && avail.value < req.amountCents) {
+    const avail = this.availableSync(req.fromAccount);
+    if (!from.allowNegative && avail < req.amountCents) {
       return {
         ok: false,
-        error: { kind: "insufficient_funds", accountId: req.fromAccount, availableCents: avail.value, requestedCents: req.amountCents },
+        error: { kind: "insufficient_funds", accountId: req.fromAccount, availableCents: avail, requestedCents: req.amountCents },
       };
     }
     return { ok: true, value: this.commitTransfer(req) };
@@ -120,10 +126,9 @@ export class MemoryLedgerStore implements LedgerStore {
     if (!to) return { ok: false, error: { kind: "account_not_found", accountId: req.destinationAccount } };
     if (from.currency !== req.currency) return { ok: false, error: { kind: "currency_mismatch", expected: from.currency, actual: req.currency } };
     if (to.currency !== req.currency) return { ok: false, error: { kind: "currency_mismatch", expected: to.currency, actual: req.currency } };
-    const avail = await this.getAvailableBalanceCents(req.accountId);
-    if (!avail.ok) return avail;
-    if (!from.allowNegative && avail.value < req.amountCents) {
-      return { ok: false, error: { kind: "insufficient_funds", accountId: req.accountId, availableCents: avail.value, requestedCents: req.amountCents } };
+    const avail = this.availableSync(req.accountId);
+    if (!from.allowNegative && avail < req.amountCents) {
+      return { ok: false, error: { kind: "insufficient_funds", accountId: req.accountId, availableCents: avail, requestedCents: req.amountCents } };
     }
     const hold: Hold = {
       holdId: `hold_${crypto.randomBytes(8).toString("hex")}`,

@@ -131,8 +131,11 @@ export class PgLedgerStore implements LedgerStore {
           },
         };
       }
-      // Note: v2 still omits FOR UPDATE row locks — passes sequential tests!
-      const accRes = await client.query("SELECT id, currency, allow_negative FROM accounts WHERE id = ANY($1::text[])", [[req.fromAccount, req.toAccount]]);
+      // STORE-4: serialize account mutations in canonical ID order to prevent double-spend and deadlocks.
+      const accRes = await client.query(
+        "SELECT id, currency, allow_negative FROM accounts WHERE id = ANY($1::text[]) ORDER BY id ASC FOR UPDATE",
+        [[req.fromAccount, req.toAccount]],
+      );
       const byId = new Map<string, { currency: CurrencyCode; allow_negative: boolean }>();
       for (const r of accRes.rows) byId.set(String(r.id), { currency: r.currency as CurrencyCode, allow_negative: Boolean(r.allow_negative) });
       const from = byId.get(req.fromAccount);
@@ -170,7 +173,10 @@ export class PgLedgerStore implements LedgerStore {
         const same = h.account_id === req.accountId && h.destination_account === req.destinationAccount && Number(h.amount_cents) === req.amountCents && h.currency === req.currency;
         return same ? { ok: true, value: this.mapHold(h) } : { ok: false, error: { kind: "idempotency_conflict", key: req.idempotencyKey } };
       }
-      const accRes = await client.query("SELECT id, currency, allow_negative FROM accounts WHERE id = ANY($1::text[])", [[req.accountId, req.destinationAccount]]);
+      const accRes = await client.query(
+        "SELECT id, currency, allow_negative FROM accounts WHERE id = ANY($1::text[]) ORDER BY id ASC FOR UPDATE",
+        [[req.accountId, req.destinationAccount]],
+      );
       const byId = new Map<string, { currency: CurrencyCode; allow_negative: boolean }>();
       for (const r of accRes.rows) byId.set(String(r.id), { currency: r.currency as CurrencyCode, allow_negative: Boolean(r.allow_negative) });
       const from = byId.get(req.accountId);
