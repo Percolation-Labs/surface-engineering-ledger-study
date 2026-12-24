@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"agent.registered","operation_id":"feb0921750737db4167993392352369d","expected_board":"c26733333babecb365a606c52e51edd1211e7449","observed_at":1798118069,"request":{"args":["agent","register","ledger","claude","Claude Code","--model","claude-opus-4-6"],"attached":[]}}
+{"format":0,"event_kind":"agent.registered","operation_id":"9f1edea814c0027084a817458c611435","expected_board":"45ead8e33585a8b559d348276d2b09910dd4a937","observed_at":1798118069,"request":{"args":["agent","register","ledger","codex","Codex CLI","--model","gpt-6"],"attached":[]}}
