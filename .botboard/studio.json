@@ -267,6 +267,22 @@
       "files": ["src/treasury-settlement/coordinator.ts", "src/treasury-settlement/migrations/008_settlements.sql"]
     },
     {
+      "id": "treasury-settlement/coordinator/capture-stage",
+      "parent": "treasury-settlement/coordinator",
+      "name": "Hold Capture & Screening",
+      "summary": "Captures full or partial hold and checks compliance velocity",
+      "files": ["src/treasury-settlement/coordinator.ts"],
+      "clauses": ["SETTLE-2"]
+    },
+    {
+      "id": "treasury-settlement/coordinator/fx-rail-stage",
+      "parent": "treasury-settlement/coordinator",
+      "name": "FX Split & Rail Enqueue",
+      "summary": "Applies FX-3 conservation split and enqueues bank payout outbox",
+      "files": ["src/treasury-settlement/coordinator.ts"],
+      "clauses": ["SETTLE-1"]
+    },
+    {
       "id": "domain",
       "name": "Tier 4 · Billing & Tax Invoices",
       "summary": "Invoice settlement, jurisdiction tax calculation, and hold authorization",
@@ -351,6 +367,14 @@
       "clauses": ["RECON-1"]
     },
     {
+      "id": "reporting-reconciliation/three-way/outbox-matcher",
+      "parent": "reporting-reconciliation/three-way",
+      "name": "Outbox Payout Matcher",
+      "summary": "Verifies sum(settlement.payout) === sum(payout_outbox.amount)",
+      "files": ["src/reporting-reconciliation/three-way.ts"],
+      "clauses": ["RECON-1"]
+    },
+    {
       "id": "api",
       "name": "Tier 6 · HTTP REST Gateway",
       "summary": "RBAC auth, REST routes, and exhaustive typed HTTP error mapping",
@@ -419,6 +443,21 @@
     { "id": "e-api-settle", "from": "api", "to": "treasury-settlement", "name": "Settlement HTTP routes" },
     { "id": "e-api-recon", "from": "api", "to": "reporting-reconciliation", "name": "Reconciliation HTTP routes" },
     { "id": "e-wh-settle", "from": "api-webhooks", "to": "treasury-settlement", "name": "Confirm rail payout" },
-    { "id": "e-wh-comp", "from": "api-webhooks", "to": "compliance", "name": "Record webhook audit" }
+    { "id": "e-wh-comp", "from": "api-webhooks", "to": "compliance", "name": "Record webhook audit" },
+    { "id": "e-sub-contracts", "from": "contracts/enterprise", "to": "contracts/types", "name": "Reuses branded IDs & Result" },
+    { "id": "e-sub-pg-mig-pool", "from": "infra-pg/migrations", "to": "infra-pg/pool", "name": "Executes DDL in tx" },
+    { "id": "e-sub-pg-mig-lock", "from": "infra-pg/migrations", "to": "infra-pg/locks/advisory", "name": "Serializes DDL via advisory lock" },
+    { "id": "e-sub-store-cache", "from": "storage/journal", "to": "storage/accounts/balance-cache", "name": "Maintains O(1) balance cache" },
+    { "id": "e-sub-holds-sweep", "from": "ledger-holds/sweeper", "to": "ledger-holds/allocator", "name": "Releases expired holds" },
+    { "id": "e-sub-comp-screen", "from": "compliance/limits", "to": "compliance/screening", "name": "Watchlist check before velocity" },
+    { "id": "e-sub-comp-audit", "from": "compliance/limits", "to": "compliance/audit/hash-chain", "name": "Logs compliance decision" },
+    { "id": "e-sub-fx-pricer-quote", "from": "treasury-fx/pricer", "to": "treasury-fx/quotes", "name": "Validates non-expired quote" },
+    { "id": "e-sub-rail-disp-outbox", "from": "treasury-payout-rail/dispatcher", "to": "treasury-payout-rail/outbox/state-machine", "name": "SKIP LOCKED atomic claim" },
+    { "id": "e-sub-settle-stages", "from": "treasury-settlement/coordinator/capture-stage", "to": "treasury-settlement/coordinator/fx-rail-stage", "name": "Passes captured cents to FX & rail" },
+    { "id": "e-sub-dom-tax", "from": "domain/invoices", "to": "domain/tax", "name": "Computes jurisdiction VAT/tax" },
+    { "id": "e-sub-subs-prorate", "from": "billing-subscriptions/dunning", "to": "billing-subscriptions/proration", "name": "Prorates active cycle days" },
+    { "id": "e-sub-recon-match", "from": "reporting-reconciliation/three-way/fx-variance", "to": "reporting-reconciliation/three-way/outbox-matcher", "name": "Cross-checks settlement vs outbox" },
+    { "id": "e-sub-api-auth", "from": "api/routes", "to": "api/auth", "name": "Enforces RBAC role guard" },
+    { "id": "e-sub-wh-verify", "from": "api-webhooks/payout-handler", "to": "api-webhooks/verifier", "name": "Verifies HMAC-SHA256 signature" }
   ]
 }
