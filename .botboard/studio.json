@@ -252,12 +252,6 @@
       "clauses": ["RAIL-2"]
     },
     {
-      "id": "treasury-manual-wire",
-      "name": "Tier 3 · Legacy Manual Wire (Deprecated)",
-      "summary": "Temporary CSV batch wire exporter slated for whole-surface apoptosis",
-      "files": ["src/treasury-manual-wire/manual-wire.ts"]
-    },
-    {
       "id": "treasury-settlement",
       "name": "Tier 3 · Settlement Facade",
       "summary": "Coordinates compliance, hold capture, FX conversion, and payout outbox",

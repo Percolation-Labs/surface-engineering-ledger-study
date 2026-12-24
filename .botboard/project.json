@@ -78,10 +78,7 @@
       "src/treasury-payout-rail/dispatcher.ts",
       "tests/contract/payout-rail.contract.test.ts"
     ],
-    "treasury-manual-wire": [
-      "src/treasury-manual-wire/manual-wire.ts",
-      "tests/unit/manual-wire.test.ts"
-    ],
+    "treasury-manual-wire": [],
     "treasury-settlement": [
       "src/treasury-settlement/contract.ts",
       "src/treasury-settlement/migrations/008_settlements.sql",
