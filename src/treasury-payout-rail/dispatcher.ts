@@ -18,30 +18,33 @@ export class DefaultPayoutRailService implements PayoutRailService {
   async dispatchQueued(limit = 10): Promise<readonly PayoutOrder[]> {
     if (!this.pg) return this.store.markDispatchedMemory(limit);
     return this.pg.withTransaction(async (client) => {
-      const queued = await client.query(
-        "SELECT * FROM payout_outbox WHERE status = 'queued' ORDER BY created_at ASC LIMIT $1",
+      // RAIL-2: atomic FOR UPDATE SKIP LOCKED claim prevents concurrent worker double-dispatch.
+      const upd = await client.query(
+        `WITH claimed AS (
+           SELECT payout_id FROM payout_outbox
+           WHERE status = 'queued'
+           ORDER BY created_at ASC, payout_id ASC
+           LIMIT $1
+           FOR UPDATE SKIP LOCKED
+         )
+         UPDATE payout_outbox p
+         SET status = 'dispatched', attempts = p.attempts + 1
+         FROM claimed c
+         WHERE p.payout_id = c.payout_id
+         RETURNING p.*`,
         [limit],
       );
-      const dispatched: PayoutOrder[] = [];
-      for (const r of queued.rows) {
-        const upd = await client.query(
-          "UPDATE payout_outbox SET status = 'dispatched', attempts = attempts + 1 WHERE payout_id = $1 RETURNING *",
-          [r.payout_id],
-        );
-        const row = upd.rows[0];
-        dispatched.push({
-          payoutId: String(row.payout_id),
-          idempotencyKey: String(row.idempotency_key) as IdempotencyKey,
-          settlementId: String(row.settlement_id) as SettlementId,
-          beneficiaryIban: String(row.beneficiary_iban),
-          amountCents: Number(row.amount_cents),
-          currency: String(row.currency) as CurrencyCode,
-          status: String(row.status) as PayoutStatus,
-          attempts: Number(row.attempts),
-          createdAt: new Date(String(row.created_at)).toISOString(),
-        });
-      }
-      return dispatched;
+      return upd.rows.map((row) => ({
+        payoutId: String(row.payout_id),
+        idempotencyKey: String(row.idempotency_key) as IdempotencyKey,
+        settlementId: String(row.settlement_id) as SettlementId,
+        beneficiaryIban: String(row.beneficiary_iban),
+        amountCents: Number(row.amount_cents),
+        currency: String(row.currency) as CurrencyCode,
+        status: String(row.status) as PayoutStatus,
+        attempts: Number(row.attempts),
+        createdAt: new Date(String(row.created_at)).toISOString(),
+      }));
     });
   }
 
