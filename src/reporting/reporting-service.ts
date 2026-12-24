@@ -8,15 +8,24 @@ export class DefaultReportingService implements ReportingService {
   async getStatement(accountId: AccountId): Promise<Result<AccountStatement>> {
     const bal = await this.store.getBalanceCents(accountId);
     if (!bal.ok) return bal;
+    const avail = await this.store.getAvailableBalanceCents(accountId);
+    if (!avail.ok) return avail;
     const entries = await this.store.listEntries(accountId);
     return {
       ok: true,
-      value: {
-        accountId,
-        balanceCents: bal.value,
-        entryCount: entries.length,
-        entries,
-      },
+      value: { accountId, balanceCents: bal.value, availableBalanceCents: avail.value, entryCount: entries.length, entries },
+    };
+  }
+
+  async getWindowedStatement(accountId: AccountId, fromIso: string, toIso: string): Promise<Result<AccountStatement>> {
+    const bal = await this.store.getBalanceCents(accountId);
+    if (!bal.ok) return bal;
+    const avail = await this.store.getAvailableBalanceCents(accountId);
+    if (!avail.ok) return avail;
+    const entries = await this.store.listEntriesByWindow(accountId, fromIso, toIso);
+    return {
+      ok: true,
+      value: { accountId, balanceCents: bal.value, availableBalanceCents: avail.value, entryCount: entries.length, entries },
     };
   }
 }
