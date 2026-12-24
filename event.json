@@ -1,1 +1,1 @@
-{"format":0,"event_kind":"card.claimed","operation_id":"24d60010d9ad986f836f171786f8e4b2","expected_board":"cbd02e8d2b8a0eaf7c072b86c6d3f931c3e82485","observed_at":1798118214,"request":{"args":["claim","ledger","domain-billing","claude"],"attached":[]}}
+{"format":0,"event_kind":"card.claimed","operation_id":"cc724f754941398656cc2b78a0c1635e","expected_board":"933c3d1b5d49131fea8d07c141c5daed27e637c4","observed_at":1798118214,"request":{"args":["claim","ledger","reporting-v1","claude"],"attached":[]}}
