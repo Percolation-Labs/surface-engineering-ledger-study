@@ -1,30 +1,28 @@
 import crypto from "node:crypto";
-import type { CreateAccountInput, LedgerStore } from "../contracts/ledger-store.js";
+import type { CreateAccountInput, LedgerStore, PlaceHoldRequest } from "../contracts/ledger-store.js";
 import type {
   Account,
   AccountId,
+  Hold,
   LedgerEntry,
   Result,
   TransferReceipt,
   TransferRequest,
 } from "../contracts/types.js";
+import { asIdempotencyKey } from "../contracts/types.js";
 
 export class MemoryLedgerStore implements LedgerStore {
   private readonly accounts = new Map<string, Account>();
   private readonly entries: LedgerEntry[] = [];
   private readonly receipts = new Map<string, { req: TransferRequest; receipt: TransferReceipt }>();
+  private readonly holds = new Map<string, Hold>();
+  private readonly holdsByKey = new Map<string, string>();
   private seq = 0;
 
   async createAccount(input: CreateAccountInput): Promise<Account> {
     const existing = this.accounts.get(input.id);
     if (existing) return existing;
-    const acc: Account = {
-      id: input.id,
-      name: input.name,
-      currency: input.currency,
-      allowNegative: input.allowNegative,
-      createdAt: new Date().toISOString(),
-    };
+    const acc: Account = { ...input, createdAt: new Date().toISOString() };
     this.accounts.set(acc.id, acc);
     return acc;
   }
@@ -34,14 +32,20 @@ export class MemoryLedgerStore implements LedgerStore {
   }
 
   async getBalanceCents(id: AccountId): Promise<Result<number>> {
-    if (!this.accounts.has(id)) {
-      return { ok: false, error: { kind: "account_not_found", accountId: id } };
-    }
+    if (!this.accounts.has(id)) return { ok: false, error: { kind: "account_not_found", accountId: id } };
     let sum = 0;
-    for (const e of this.entries) {
-      if (e.accountId === id) sum += e.deltaCents;
-    }
+    for (const e of this.entries) if (e.accountId === id) sum += e.deltaCents;
     return { ok: true, value: sum };
+  }
+
+  async getAvailableBalanceCents(id: AccountId): Promise<Result<number>> {
+    const posted = await this.getBalanceCents(id);
+    if (!posted.ok) return posted;
+    let openHolds = 0;
+    for (const h of this.holds.values()) {
+      if (h.accountId === id && h.status === "open") openHolds += h.amountCents;
+    }
+    return { ok: true, value: posted.value - openHolds };
   }
 
   async postTransfer(req: TransferRequest): Promise<Result<TransferReceipt>> {
@@ -58,9 +62,7 @@ export class MemoryLedgerStore implements LedgerStore {
         prior.req.toAccount === req.toAccount &&
         prior.req.amountCents === req.amountCents &&
         prior.req.currency === req.currency;
-      if (!same) {
-        return { ok: false, error: { kind: "idempotency_conflict", key: req.idempotencyKey } };
-      }
+      if (!same) return { ok: false, error: { kind: "idempotency_conflict", key: req.idempotencyKey } };
       return { ok: true, value: { ...prior.receipt, replayed: true } };
     }
     const from = this.accounts.get(req.fromAccount);
@@ -73,56 +75,101 @@ export class MemoryLedgerStore implements LedgerStore {
     if (to.currency !== req.currency) {
       return { ok: false, error: { kind: "currency_mismatch", expected: to.currency, actual: req.currency } };
     }
-    const bal = await this.getBalanceCents(req.fromAccount);
-    if (!bal.ok) return bal;
-    if (!from.allowNegative && bal.value < req.amountCents) {
+    const avail = await this.getAvailableBalanceCents(req.fromAccount);
+    if (!avail.ok) return avail;
+    if (!from.allowNegative && avail.value < req.amountCents) {
       return {
         ok: false,
-        error: {
-          kind: "insufficient_funds",
-          accountId: req.fromAccount,
-          availableCents: bal.value,
-          requestedCents: req.amountCents,
-        },
+        error: { kind: "insufficient_funds", accountId: req.fromAccount, availableCents: avail.value, requestedCents: req.amountCents },
       };
     }
+    return { ok: true, value: this.commitTransfer(req) };
+  }
+
+  private commitTransfer(req: TransferRequest): TransferReceipt {
     const transferId = `tx_${crypto.randomBytes(8).toString("hex")}`;
     const postedAt = new Date().toISOString();
     this.entries.push(
-      {
-        seq: ++this.seq,
-        transferId,
-        accountId: req.fromAccount,
-        deltaCents: -req.amountCents,
-        currency: req.currency,
-        memo: req.memo,
-        postedAt,
-      },
-      {
-        seq: ++this.seq,
-        transferId,
-        accountId: req.toAccount,
-        deltaCents: req.amountCents,
-        currency: req.currency,
-        memo: req.memo,
-        postedAt,
-      },
+      { seq: ++this.seq, transferId, accountId: req.fromAccount, deltaCents: -req.amountCents, currency: req.currency, memo: req.memo, postedAt },
+      { seq: ++this.seq, transferId, accountId: req.toAccount, deltaCents: req.amountCents, currency: req.currency, memo: req.memo, postedAt },
     );
     const receipt: TransferReceipt = {
-      transferId,
-      idempotencyKey: req.idempotencyKey,
-      fromAccount: req.fromAccount,
-      toAccount: req.toAccount,
-      amountCents: req.amountCents,
-      currency: req.currency,
-      postedAt,
-      replayed: false,
+      transferId, idempotencyKey: req.idempotencyKey, fromAccount: req.fromAccount,
+      toAccount: req.toAccount, amountCents: req.amountCents, currency: req.currency, postedAt, replayed: false,
     };
     this.receipts.set(req.idempotencyKey, { req, receipt });
-    return { ok: true, value: receipt };
+    return receipt;
+  }
+
+  async placeHold(req: PlaceHoldRequest): Promise<Result<Hold>> {
+    if (!Number.isInteger(req.amountCents) || req.amountCents <= 0) {
+      return { ok: false, error: { kind: "invalid_amount", amountCents: req.amountCents } };
+    }
+    if (req.accountId === req.destinationAccount) {
+      return { ok: false, error: { kind: "same_account", accountId: req.accountId } };
+    }
+    const existingId = this.holdsByKey.get(req.idempotencyKey);
+    if (existingId) {
+      const h = this.holds.get(existingId)!;
+      const same = h.accountId === req.accountId && h.destinationAccount === req.destinationAccount && h.amountCents === req.amountCents && h.currency === req.currency;
+      return same ? { ok: true, value: h } : { ok: false, error: { kind: "idempotency_conflict", key: req.idempotencyKey } };
+    }
+    const from = this.accounts.get(req.accountId);
+    if (!from) return { ok: false, error: { kind: "account_not_found", accountId: req.accountId } };
+    const to = this.accounts.get(req.destinationAccount);
+    if (!to) return { ok: false, error: { kind: "account_not_found", accountId: req.destinationAccount } };
+    if (from.currency !== req.currency) return { ok: false, error: { kind: "currency_mismatch", expected: from.currency, actual: req.currency } };
+    if (to.currency !== req.currency) return { ok: false, error: { kind: "currency_mismatch", expected: to.currency, actual: req.currency } };
+    const avail = await this.getAvailableBalanceCents(req.accountId);
+    if (!avail.ok) return avail;
+    if (!from.allowNegative && avail.value < req.amountCents) {
+      return { ok: false, error: { kind: "insufficient_funds", accountId: req.accountId, availableCents: avail.value, requestedCents: req.amountCents } };
+    }
+    const hold: Hold = {
+      holdId: `hold_${crypto.randomBytes(8).toString("hex")}`,
+      idempotencyKey: req.idempotencyKey, accountId: req.accountId, destinationAccount: req.destinationAccount,
+      amountCents: req.amountCents, currency: req.currency, status: "open", memo: req.memo, createdAt: new Date().toISOString(),
+    };
+    this.holds.set(hold.holdId, hold);
+    this.holdsByKey.set(req.idempotencyKey, hold.holdId);
+    return { ok: true, value: hold };
+  }
+
+  async captureHold(holdId: string): Promise<Result<TransferReceipt>> {
+    const h = this.holds.get(holdId);
+    if (!h) return { ok: false, error: { kind: "hold_not_found", holdId } };
+    if (h.status !== "open") return { ok: false, error: { kind: "hold_already_settled", holdId, status: h.status } };
+    this.holds.set(holdId, { ...h, status: "captured" });
+    return {
+      ok: true,
+      value: this.commitTransfer({
+        idempotencyKey: asIdempotencyKey(`capture:${holdId}`),
+        fromAccount: h.accountId, toAccount: h.destinationAccount,
+        amountCents: h.amountCents, currency: h.currency, memo: h.memo,
+      }),
+    };
+  }
+
+  async releaseHold(holdId: string): Promise<Result<Hold>> {
+    const h = this.holds.get(holdId);
+    if (!h) return { ok: false, error: { kind: "hold_not_found", holdId } };
+    if (h.status !== "open") return { ok: false, error: { kind: "hold_already_settled", holdId, status: h.status } };
+    const next: Hold = { ...h, status: "released" };
+    this.holds.set(holdId, next);
+    return { ok: true, value: next };
   }
 
   async listEntries(id: AccountId): Promise<readonly LedgerEntry[]> {
     return this.entries.filter((e) => e.accountId === id);
+  }
+
+  async listEntriesByWindow(id: AccountId, fromIso: string, toIso: string): Promise<readonly LedgerEntry[]> {
+    const lo = Date.parse(fromIso);
+    const hi = Date.parse(toIso);
+    return this.entries.filter((e) => {
+      if (e.accountId !== id) return false;
+      const t = Date.parse(e.postedAt);
+      return t >= lo && t <= hi;
+    });
   }
 }
